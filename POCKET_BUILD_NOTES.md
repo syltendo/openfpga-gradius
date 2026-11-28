@@ -37,15 +37,16 @@ integrating it into jtcores as `nemsis`. This fork adds no core code.
 - Removed the `modules/jt539` submodule: the upstream repository it pointed to
   has been deleted, which made every checkout of the repo fail. No core
   references it.
+- Removed `pocket` from the `nemsis` line in `.beta.yaml`, so the Pocket build
+  is compiled without jtframe's beta lock and needs no `beta.bin`.
 - Nothing else in the source tree is modified.
 
 ## Build
 
 - GitHub Actions workflow "Compile selected cores"
   (`compile-custom.yaml`), inputs: `core=nemsis`, `target=pocket`.
-- The `BETAKEY` repository secret is set to Jotego's public beta key, so the
-  resulting build accepts the standard `beta.bin` file that ships with
-  Jotego's public beta cores (the one already used by his other cores).
+- No `beta.bin` is required: the core is compiled without jtframe's beta
+  lock (the lock only exists for cores listed in `.beta.yaml`).
 
 ## Result — hardware verified
 
