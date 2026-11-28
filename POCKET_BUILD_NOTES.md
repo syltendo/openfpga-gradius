@@ -1,12 +1,17 @@
-# Nemesis (Gradius) for Analogue Pocket — build notes for this fork
+# Gradius Pocket — build notes for this fork
+
+**Gradius Pocket** is the name we use for this project: the `cores/nemsis`
+core from [jotego/jtcores](https://github.com/jotego/jtcores) — Nemesis, the
+overseas version of Konami's first **Gradius** (GX400 hardware, 1985) —
+compiled for the **Analogue Pocket**, a target the core supports in source
+but had never been released or tested on. (The core's internal id stays
+`jtnemsis`; "Gradius Pocket" is the display name used on the Pocket itself,
+set in `Platforms/jtnemsis.json`.)
 
 ## What this fork is
 
-This is a personal fork of [jotego/jtcores](https://github.com/jotego/jtcores).
-Its only purpose: compile the `cores/nemsis` core — Nemesis, the overseas
-version of Konami's first **Gradius** (GX400 hardware, 1985) — for the
-**Analogue Pocket**, a target the core supports in source but had never been
-released or tested on.
+This is a personal fork of jtcores. Its only purpose is the Pocket build
+described above.
 
 ## Disclosure — built with an AI assistant
 
