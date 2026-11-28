@@ -1,0 +1,15 @@
+twinbee:
+  - get:
+      - jttbee_gx400_cen.v
+      - jttbee_main.v
+      - jttbee_68k_addr_dec.v
+      - jttwinbee_u11k_mmr.v
+      - jttwinbee_u13j_mmr.v
+
+jtframe:
+  - from: clocking
+    get:
+      - jtframe_frac_cen.v
+  - from: cpu
+    get:
+      - jtframe_m68k.yaml

@@ -1,0 +1,17 @@
+twinbee:
+  - get:
+      - jttwinbee_game.v
+      - jttbee_video_bram_if.v
+      - jttbee_palram_if.v
+      - jttbee_main.yaml
+      - jttbee_sound.yaml
+      - jttbee_gx400a_video.yaml
+
+jtframe:
+  - get:
+      - jtframe_ff.v
+  - from: ram
+    get:
+      - jtframe_ram.v
+      - jtframe_dual_ram.v
+      - jtframe_prom.v

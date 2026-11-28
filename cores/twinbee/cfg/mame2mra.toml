@@ -1,0 +1,32 @@
+[global]
+author=[ "LMN-san", "OScherler", "Raki" ]
+webpage="https://gx400-friends.github.io/"
+twitter="-"
+
+[parse]
+sourcefile=[ "nemesis.cpp" ]
+# nemesis.cpp also holds Nemesis, Salamander, Konami GT, City Bomber... which
+# this core does not implement. Keep only TwinBee (ROM version; the Bubble
+# System version, bs_twinbee, is a different machine and stays out).
+mustbe.machines=[ "twinbee" ]
+
+[buttons]
+names=[
+    { names="Shot,Bomb", map="BA" },
+]
+
+[ROM]
+regions=[
+    # reverse=true: jtframe_dwnld byte-swaps on the way into SDRAM, so the MRA
+    # must present the 16-bit words pre-swapped for the 68000 to read them back
+    # big-endian. Without it the reset SSP loads as 0x0600F07F (odd) -> address
+    # error -> double fault -> CPU halts after 12 bus cycles.
+    { name="maincpu",  width=16, no_offset=true, reverse=true },
+    # MAME maps maindata at 68k 0x080000-0x0BFFFF; the core's decoder window
+    # reads it from download offset JTTBEE_MAINDATA_START (see mem.yaml).
+    { name="maindata", width=16, reverse=true, start="JTTBEE_MAINDATA_START" },
+    { name="audiocpu", start="JTFRAME_BA1_START"  },
+    { name="k005289",  start="JTFRAME_PROM_START" },
+]
+
+order=["maincpu", "maindata", "audiocpu", "k005289"]

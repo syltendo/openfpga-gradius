@@ -1,0 +1,19 @@
+twinbee:
+  - get:
+      - jttbee_gx400a_video.v
+      - jttbee_colmix.v
+      - jttbee_gx400_priority_handler.v
+      - jttbee_k5290.v
+      - jttbee_k5291.v
+      - jttbee_k5292.v
+      - jttbee_k5293.v
+      - jttbee_k5294.v
+      - jttbee_k5295.v
+      - jttbee_colour_lut.v
+      - jttbee_lmn74194_nbit.v
+      - jttbee_os_pulse_gen.v
+
+jtframe:
+  - from: video
+    get:
+      - jtframe_blank.v
