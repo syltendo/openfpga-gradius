@@ -53,7 +53,7 @@ module jttbee_main
     output        vcs1,
     output        vzcs,
 
-    output [17:1] main_addr,
+    output [18:1] main_addr,
     output        main_cs,      // Active high SDRAM request.
     input  [15:0] main_data,
     input         main_ok,
@@ -61,6 +61,17 @@ module jttbee_main
     output        sound_on_n,
     output        data_n,
     output [ 7:0] sound_db,
+
+    // Shared sound RAM (16kB), Z80-side port of the dual-port RAMs below.
+    // The sound module drives byte-wide accesses: addr = its byte
+    // address [13:1] within the shared window, we_hi/we_lo from its
+    // address bit 0 (68k big-endian byte order).
+    input  [12:0] sram2_addr,
+    input  [ 7:0] sram2_din,
+    input         sram2_we_hi,
+    input         sram2_we_lo,
+    output [ 7:0] sram2_q_hi,
+    output [ 7:0] sram2_q_lo,
 
     output [15:1] video_addr,
     input  [15:0] video_din,    // Data entering main from the video bus.
@@ -123,8 +134,11 @@ reg  [ 7:0] input_mux_out;
 
 // chip selects
 wire        prom_cs_n, ram_cs_n, chara, excs_n, pre_ram_cs_n,
+            data_cs_n, sram_cs_n,
             vzure, vramcs1, vramcs2, objram, color_ram, u11k_g_n, u13j_g_n,
             afe_n, input_mux_g_n, dip1_g_n, dip2_g_n;
+wire        sram_lo_we, sram_hi_we;
+wire [ 7:0] sram_hi_dout, sram_lo_dout;
 reg         reg_ram_cs;
 wire        u11k_mmr_cs, u13j_mmr_cs;
 `ifdef SDRAM_FIX
@@ -143,6 +157,8 @@ assign irq16_set = ~int16_n;
 assign irq32_set = ~int32_n;
 assign ram_lo_we = &{ ~ram_cs_n, ~rnw, ~lds_n };
 assign ram_hi_we = &{ ~ram_cs_n, ~rnw, ~uds_n };
+assign sram_lo_we = &{ ~sram_cs_n, ~rnw, ~lds_n };
+assign sram_hi_we = &{ ~sram_cs_n, ~rnw, ~uds_n };
 assign cpu_halt_n = ~rst;
 assign idt = 1'b1;
 assign vzure_objram_cs_n = &{ vzure, objram };
@@ -152,8 +168,11 @@ assign clk6_1h_2h = ~|{ clk6, ~h1_n, h2 };
 assign int16_n = u11k_out[0];
 assign int32_n = u11k_out[1];
 assign vpa_n = |{ ~cpu_addr[23], as_n };
-assign main_addr = cpu_addr[17:1];
-assign main_cs = ~prom_cs_n;
+// Code ROM sits at download offset 0 (64kB); the maindata window at
+// 68k 0x080000 is translated to download offset 0x10000 (word 0x8000).
+assign main_addr = ~data_cs_n ? ( 18'h08000 + { 1'b0, cpu_addr[17:1] } )
+                              : { 3'b0, cpu_addr[15:1] };
+assign main_cs = ~prom_cs_n | ~data_cs_n;
 `ifdef SDRAM_FIX
 assign udsw_n = rnw | uds_n;
 assign ldsw_n = rnw | lds_n;
@@ -278,7 +297,9 @@ end
 always @(*) begin
 	case( 1'b0 )
 		prom_cs_n:      cpu_din = main_data;
+		data_cs_n:      cpu_din = main_data;
 		ram_cs_n:       cpu_din = { ram_hi_dout, ram_lo_dout };
+		sram_cs_n:      cpu_din = { sram_hi_dout, sram_lo_dout };
 		color_ram:      cpu_din = pal_cpu_dout;
 		dip1_g_n:       cpu_din = { 8'h00, dipsw[7:0] };
 		dip2_g_n:       cpu_din = { 8'h00, dipsw[15:8] };
@@ -331,7 +352,7 @@ end
 // ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
 // ** [LS153] @ 16E                                   **
 always @(*) begin
-	case( { prom_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
+	case( { prom_cs_n & data_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
 		3'b011:  dtack_n = ( lanes_idle | ~main_ok ); // PROM (add ROM OK signal to wait for SDRAM ready)
 		3'b101:  dtack_n = dtack_vzure_objram_n;   // VZURE or OBJRAM
 		3'b110:  dtack_n = dtack_vram_chara_n;     // VRAMCS1-2, CHARA
@@ -413,6 +434,8 @@ jttbee_68k_addr_dec u_addr_dec(
 	.chara          ( chara          ),
 	.excs_n         ( excs_n         ),
 	.ram_cs_n       ( pre_ram_cs_n   ),
+	.data_cs_n      ( data_cs_n      ),
+	.sram_cs_n      ( sram_cs_n      ),
 	.vzure          ( vzure          ),
 	.vramcs1        ( vramcs1        ),
 	.vramcs2        ( vramcs2        ),
@@ -487,22 +510,51 @@ jtframe_ff u_17f_bottom(
 	.qn      (          )
 );
 
-jtframe_ram #( .AW(14) ) u_ram_lo(
+jtframe_ram #( .AW(15) ) u_ram_lo(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( cpu_addr[14:1]               ),
+	.addr   ( cpu_addr[15:1]               ),
 	.data   ( cpu_dout[ 7:0]               ),
 	.we     ( ram_lo_we ),
 	.q      ( ram_lo_dout                  )
 );
 
-jtframe_ram #( .AW(14) ) u_ram_hi(
+jtframe_ram #( .AW(15) ) u_ram_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( cpu_addr[14:1]               ),
+	.addr   ( cpu_addr[15:1]               ),
 	.data   ( cpu_dout[15:8]               ),
 	.we     ( ram_hi_we ),
 	.q      ( ram_hi_dout                  )
+);
+
+// Shared sound RAM: 16kB as two byte-wide dual-port RAMs. Port 0 is the
+// 68k side (this module), port 1 is the Z80 side (sound module, wired in
+// the game shell). 68k word W holds Z80 bytes 2W (hi) and 2W+1 (lo).
+jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_hi(
+	.clk0   ( clk            ),
+	.data0  ( cpu_dout[15:8] ),
+	.addr0  ( cpu_addr[13:1] ),
+	.we0    ( sram_hi_we     ),
+	.q0     ( sram_hi_dout   ),
+	.clk1   ( clk            ),
+	.data1  ( sram2_din      ),
+	.addr1  ( sram2_addr     ),
+	.we1    ( sram2_we_hi    ),
+	.q1     ( sram2_q_hi     )
+);
+
+jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_lo(
+	.clk0   ( clk            ),
+	.data0  ( cpu_dout[ 7:0] ),
+	.addr0  ( cpu_addr[13:1] ),
+	.we0    ( sram_lo_we     ),
+	.q0     ( sram_lo_dout   ),
+	.clk1   ( clk            ),
+	.data1  ( sram2_din      ),
+	.addr1  ( sram2_addr     ),
+	.we1    ( sram2_we_lo    ),
+	.q1     ( sram2_q_lo     )
 );
 
 `else
@@ -521,10 +573,12 @@ assign lds_n        = 1'b1;
 assign video_addr = 15'd0;
 assign video_dout = 16'd0;
 assign main_cs       = 1'b0;
-assign main_addr     = 17'd0;
+assign main_addr     = 18'd0;
 assign sound_on_n   = 1'b1;
 assign data_n       = 1'b1;
 assign sound_db     = 8'd0;
+assign sram2_q_hi   = 8'd0;
+assign sram2_q_lo   = 8'd0;
 assign pal_cpu_addr = 11'd0;
 assign pal_cpu_din  = 16'd0;
 assign pal_cpu_we   = 2'b00;

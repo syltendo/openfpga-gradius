@@ -37,6 +37,8 @@ module jttbee_68k_addr_dec(
     output reg   chara,
     output reg   excs_n,
     output reg   ram_cs_n,
+    output reg   data_cs_n,
+    output reg   sram_cs_n,
     output reg   vzure,
     output reg   vramcs1,
     output reg   vramcs2,
@@ -57,12 +59,20 @@ always @(*) begin
     // [LS27] @ 16G, [LS00] @ 17J + AS signal
     u14j_en = cpu_addr[23:19] == 5'b0 && ~as_n;
 
-    // [LS138] @ 14J
-    prom_cs_n = !(u14j_en && cpu_addr[18] == 1'b0); // Y0-Y3
-    chara     = !(u14j_en && cpu_addr[18:16] == 3'b100); // Y4
+    // [LS138] @ 14J — TwinBee decode follows MAME's gx400_base_map, not
+    // nemesis_map: code ROM 64kB at 0x000000, program RAM at 0x010000,
+    // sound shared RAM at 0x020000-0x027FFF, char RAM at 0x030000.
+    prom_cs_n = !(u14j_en && cpu_addr[18:16] == 3'b000); // Y0-Y3
+    ram_cs_n  = !(u14j_en && cpu_addr[18:16] == 3'b001);
+    sram_cs_n = !(u14j_en && cpu_addr[18:16] == 3'b010 && cpu_addr[15] == 1'b0);
+    chara     = !(u14j_en && cpu_addr[18:16] == 3'b011); // Y4
     u6j_g2b_n = !(u14j_en && cpu_addr[18:16] == 3'b101); // Y5
-    ram_cs_n  = !(u14j_en && cpu_addr[18:16] == 3'b110); // Y6
     excs_n    = !(u14j_en && cpu_addr[18:16] == 3'b111); // Y7
+
+    // Data ROM (maindata) window at 0x080000-0x0BFFFF, outside the 14J
+    // decoder's enable range (A23:19 all zero).
+    data_cs_n = !(cpu_addr[23:20] == 4'b0 && cpu_addr[19] == 1'b1 &&
+                  cpu_addr[18] == 1'b0 && ~as_n);
 
     // [LS32] @ 11E, [LS04] @ 12G; grouped with ram_cs_n
     u6j_en = &{~u6j_g2b_n, ~as_n};
