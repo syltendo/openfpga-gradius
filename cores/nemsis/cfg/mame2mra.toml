@@ -13,7 +13,7 @@ skip.setnames=[ "gradius" ]
  
 [buttons]
 names=[
-    { names="Option,Fire,Bomb", map="YBA" },
+    { names="Option,Fire,Bomb,Fire+Bomb", map="YBAX" },
 ]
 
 [ROM]
