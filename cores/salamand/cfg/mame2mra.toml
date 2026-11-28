@@ -1,0 +1,29 @@
+[global]
+author=[ "LMN-san", "OScherler", "Raki" ]
+webpage="https://gx400-friends.github.io/"
+twitter="-"
+
+[parse]
+sourcefile=[ "nemesis.cpp" ]
+# nemesis.cpp also holds Nemesis, TwinBee, Konami GT, City Bomber... which
+# this core does not implement. Keep only Salamander (GX587 ROM board).
+mustbe.machines=[ "salamand" ]
+
+[buttons]
+names=[
+    { names="Shot,Missile", map="BA" },
+]
+
+[ROM]
+regions=[
+    # reverse=true: jtframe_dwnld byte-swaps on the way into SDRAM, so the MRA
+    # must present the 16-bit words pre-swapped for the 68000 to read them back
+    # big-endian. Without it the reset SSP loads as 0x0600F07F (odd) -> address
+    # error -> double fault -> CPU halts after 12 bus cycles.
+    { name="maincpu",  width=16, no_offset=true, reverse=true },
+    { name="audiocpu", start="JTFRAME_BA1_START"  },
+    { name="vlm",      start="JTSALA_VLM_START"  },
+    { name="k007232",  start="JTSALA_K007232_START"  },
+]
+
+order=["maincpu", "audiocpu", "vlm", "k007232"]

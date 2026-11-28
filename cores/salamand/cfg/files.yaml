@@ -1,0 +1,17 @@
+salamand:
+  - get:
+      - jtsalamand_game.v
+      - jtsala_video_bram_if.v
+      - jtsala_palram_if.v
+      - jtsala_main.yaml
+      - jtsala_sound.yaml
+      - jtsala_gx400a_video.yaml
+
+jtframe:
+  - get:
+      - jtframe_ff.v
+  - from: ram
+    get:
+      - jtframe_ram.v
+      - jtframe_dual_ram.v
+      - jtframe_prom.v

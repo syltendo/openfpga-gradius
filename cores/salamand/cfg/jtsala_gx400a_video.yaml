@@ -1,0 +1,19 @@
+salamand:
+  - get:
+      - jtsala_gx400a_video.v
+      - jtsala_colmix.v
+      - jtsala_gx400_priority_handler.v
+      - jtsala_k5290.v
+      - jtsala_k5291.v
+      - jtsala_k5292.v
+      - jtsala_k5293.v
+      - jtsala_k5294.v
+      - jtsala_k5295.v
+      - jtsala_colour_lut.v
+      - jtsala_lmn74194_nbit.v
+      - jtsala_os_pulse_gen.v
+
+jtframe:
+  - from: video
+    get:
+      - jtframe_blank.v
