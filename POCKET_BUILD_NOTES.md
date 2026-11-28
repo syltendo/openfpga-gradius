@@ -1,0 +1,60 @@
+# Nemesis (Gradius) for Analogue Pocket — build notes for this fork
+
+## What this fork is
+
+This is a personal fork of [jotego/jtcores](https://github.com/jotego/jtcores).
+Its only purpose: compile the `cores/nemsis` core — Nemesis, the overseas
+version of Konami's first **Gradius** (GX400 hardware, 1985) — for the
+**Analogue Pocket**, a target the core supports in source but had never been
+released or tested on.
+
+## Disclosure — built with an AI assistant
+
+This project was carried out with an **AI assistant (an LLM: Muse, by Meta)**
+doing the technical work.
+
+The owner of this fork, Syl, is **not a developer**. He does not know jtframe
+and did not write or modify any core code. He simply wanted to be able to play
+the first Gradius on his Analogue Pocket, asked the AI to take charge of the
+project, supplied his own MAME ROM set for the game ROM build, and performed
+the hardware testing on his own Pocket. Every other step — the fork changes
+below, the build setup, the packaging and the card installation — was done by
+the AI under his direction.
+
+## Credit
+
+All credit for the core itself goes to its authors: the GX400-Friends team
+(LMN-san, OScherler, Raki) for the original GX400 core, and Andrea Bogazzi for
+integrating it into jtcores as `nemsis`. This fork adds no core code.
+
+## Changes vs upstream jtcores
+
+- Removed the `modules/jt539` submodule: the upstream repository it pointed to
+  has been deleted, which made every checkout of the repo fail. No core
+  references it.
+- Nothing else in the source tree is modified.
+
+## Build
+
+- GitHub Actions workflow "Compile selected cores"
+  (`compile-custom.yaml`), inputs: `core=nemsis`, `target=pocket`.
+- The `BETAKEY` repository secret is set to Jotego's public beta key, so the
+  resulting build accepts the standard `beta.bin` file that ships with
+  Jotego's public beta cores (the one already used by his other cores).
+
+## Result — hardware verified
+
+- Build of 2026-11-28 succeeded: Quartus full compilation, 0 errors, timing
+  met (positive setup/hold slack on the Pocket's Cyclone V 5CEBA4).
+- The package was installed on a real Analogue Pocket the same day and
+  **the game runs** (tested by Syl, 2026-11-28). Both the regular set
+  (`nemesis`) and the World/UK variant (`nemesisuk`) were built and installed.
+- The core is labelled **Beta** upstream — expect possible imperfections.
+  Sleep mode is not supported by this core.
+
+## ROMs
+
+No game ROMs are included in this fork or its build artifacts, and none will
+be added. The game ROM (`nemesis.rom`) is assembled from your own MAME
+`nemesis.zip` set following the MRA file included in the build output, and
+belongs in `Assets/jtnemsis/common/` on the Pocket's SD card.
