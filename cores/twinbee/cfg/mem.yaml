@@ -1,7 +1,8 @@
 # TwinBee ROM map in JTFRAME SDRAM banks (byte offsets; total ~328kB)
 #
 #   bank 0: 0x00000  68000 code       64kB   main (region maincpu)
-#   bank 0: 0x10000  68000 data      256kB   main (region maindata, mapped
+#   bank 0: 0x10000  68000 data      256kB   main (same MAME region, packed
+#                                             right after the code; mapped
 #                                             by the decoder from the 68k
 #                                             window at 0x080000)
 #   bank 1: 0x50000  Z80 program       8kB   audio
