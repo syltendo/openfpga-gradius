@@ -2,6 +2,10 @@ twinbee:
   - get:
       - jttbee_sound.v
       - jttbee_k5289.v
+      # VLM5030 (VHDL, gate-level model by the MiSTer community)
+      - vlm5030_gl.vhd
+      - vlm5030_pack.vhd
+      - vlm5030_subcircuits.vhd
 
 jtframe:
   - from: cpu

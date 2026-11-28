@@ -38,6 +38,9 @@ wire        cen_9, pxl_cenb, clk6, cen_3p5, cen_1p7, audio_div_cen;
 wire [  3:0] wav1_data, wav2_data;
 wire [  7:0] wav1_vol_data, wav2_vol_data;
 wire [ 7:0] wav1_addr, wav1_vol_addr, wav2_addr, wav2_vol_addr;
+wire [12:0] snd_sram_addr;
+wire [ 7:0] snd_sram_din, snd_sram_q_hi, snd_sram_q_lo;
+wire        snd_sram_we_hi, snd_sram_we_lo;
 wire [ 7:0] prog_addr_wave1, prog_addr_wave2;
 wire        prom_a01_we, prom_a02_we;
 wire [18:1] req_main_addr;
@@ -185,14 +188,13 @@ jttbee_main u_main(
 	.vzcs                ( vzcs             ),
 
 	.main_addr           ( req_main_addr    ),
-	// Shared sound RAM, Z80 side: tied off until the sound module gains
-	// its external RAM port (sound adaptation step).
-	.sram2_addr          ( 13'd0            ),
-	.sram2_din           ( 8'd0             ),
-	.sram2_we_hi         ( 1'b0             ),
-	.sram2_we_lo         ( 1'b0             ),
-	.sram2_q_hi          (                  ),
-	.sram2_q_lo          (                  ),
+	// Shared sound RAM, Z80 side (sound module is the client).
+	.sram2_addr          ( snd_sram_addr    ),
+	.sram2_din           ( snd_sram_din     ),
+	.sram2_we_hi         ( snd_sram_we_hi   ),
+	.sram2_we_lo         ( snd_sram_we_lo   ),
+	.sram2_q_hi          ( snd_sram_q_hi    ),
+	.sram2_q_lo          ( snd_sram_q_lo    ),
 	.main_cs             ( req_main_cs      ),
 	.main_data           ( main_data        ),
 	.main_ok             ( main_ok          ),
@@ -362,6 +364,13 @@ jttbee_sound u_sound(
 	.wav2             ( wav2              ),
 	.rc33_en          ( rc33_en           ),
 	.rc47_en          ( rc47_en           ),
+	.vlm              ( vlm               ),
+	.sram_addr        ( snd_sram_addr     ),
+	.sram_din         ( snd_sram_din      ),
+	.sram_we_hi       ( snd_sram_we_hi    ),
+	.sram_we_lo       ( snd_sram_we_lo    ),
+	.sram_q_hi        ( snd_sram_q_hi     ),
+	.sram_q_lo        ( snd_sram_q_lo     ),
 	.debug_bus        ( debug_bus         ),
 	.st_dout          ( st_sound          )
 );

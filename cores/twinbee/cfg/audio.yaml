@@ -44,3 +44,8 @@ audio:
       pre: 0.1885
       rc: [{ r: 1.66k, c: 4.7u }]
       rc_en: true
+    # VLM5030 speech (signed 10-bit, ~8.1kHz sample rate; MAME route 0.70)
+    - name: vlm
+      data_width: 10
+      rsum: 10k
+      pre: 0.7

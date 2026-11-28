@@ -58,6 +58,16 @@ module jttbee_sound(
     output [ 7:0] wav2,
     output        rc33_en,
     output        rc47_en,
+    output [ 9:0] vlm,
+
+    // Shared sound RAM (16kB, Z80 window 0x4000-0x7FFF), client port of
+    // the dual-port RAMs in the main module.
+    output [12:0] sram_addr,
+    output [ 7:0] sram_din,
+    output        sram_we_hi,
+    output        sram_we_lo,
+    input  [ 7:0] sram_q_hi,
+    input  [ 7:0] sram_q_lo,
 
     input  [ 7:0] debug_bus,
     output reg [7:0] st_dout
@@ -69,9 +79,19 @@ module jttbee_sound(
 wire        cpu_rst_n, cpu_int_n, cpu_rfsh_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n;
 wire [15:0] cpu_addr;
 reg  [ 7:0] cpu_data_in;
-wire [ 7:0] cpu_data_out, cpu_ram_data, ay7_data, ay8_data, data_ff_out;
+wire [ 7:0] cpu_data_out, ay7_data, ay8_data, data_ff_out;
 reg         rom_ce_n, ram_cs, k5289_ld1, k5289_ld2, k5289_tg1, k5289_tg2;
 reg         ay7_sel_n, ay8_sel_n, filter_ff_clk, data_oc_n;
+reg         vlm_ram_cs, speech_cs;
+wire        vlm_ram_we, speech_wr;
+wire [ 7:0] vlm_ram_q, vlm_ram_q1, sram_q, vlm_d;
+wire [10:0] vlm_addr;
+wire [15:0] vlm_a_full;
+wire        vlm_me_n;
+assign vlm_addr = vlm_a_full[10:0];
+assign vlm_d    = ~vlm_me_n ? vlm_ram_q1 : vlm_cmd;
+reg  [ 7:0] vlm_cmd;
+reg         vlm_st, vlm_rst_pin, speech_prev_a3;
 reg  [ 7:0] clk_div_cnt;
 reg  [ 7:0] ay8_ioa_in;
 wire [ 4:0] prom1_addr, prom2_addr;
@@ -100,6 +120,13 @@ assign ay7_bc1  = ~|{ay7_sel_n, cpu_addr[10]};
 assign ay8_bdir = ~|{ay8_sel_n, cpu_addr[7]};
 assign ay8_bc1  = ~|{ay8_sel_n, cpu_addr[8]};
 assign ram_we = ~ram_cs & ~cpu_wr_n;
+assign sram_addr  = cpu_addr[13:1];
+assign sram_din   = cpu_data_out;
+assign sram_we_hi = ram_we & ~cpu_addr[0];
+assign sram_we_lo = ram_we &  cpu_addr[0];
+assign sram_q     = cpu_addr[0] ? sram_q_lo : sram_q_hi;
+assign vlm_ram_we = ~vlm_ram_cs & ~cpu_wr_n;
+assign speech_wr  = ~speech_cs & ~cpu_wr_n;
 assign cpu_irq_clear = ~&{cpu_rst_n, cpu_iorq_n};
 assign filter_addr = {cpu_addr[12], cpu_addr[11]};
 assign {rc47_en, rc33_en} = filter_control;
@@ -113,13 +140,16 @@ always @(*) begin
     endcase
 end
 
-// Sound ROM/RAM and peripheral address decoding.
+// Sound ROM/RAM and peripheral address decoding (MAME gx400_sound_map:
+// ROM 0x0000-0x1FFF, shared RAM 0x4000-0x7FFF, voice RAM 0x8000-0x87FF,
+// K005289/AY/latch windows as in the Nemesis map).
 always @(*) begin
     reg rfsh_not_mreq, u11c_g2b_n;
 
     rfsh_not_mreq = cpu_rfsh_n & ~cpu_mreq_n;
-    rom_ce_n      = !(rfsh_not_mreq && cpu_addr[15:14] == 2'b00);
-    ram_cs        = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b010);
+    rom_ce_n      = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b000);
+    ram_cs        = !(rfsh_not_mreq && cpu_addr[15:14] == 2'b01);
+    vlm_ram_cs    = !(rfsh_not_mreq && cpu_addr[15:11] == 5'b10000);
     k5289_ld1     = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b101);
     k5289_ld2     = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b110);
     u11c_g2b_n    = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b111);
@@ -130,13 +160,17 @@ always @(*) begin
     ay7_sel_n     = !(~u11c_g2b_n && cpu_addr[2:0] == 3'b101);
     ay8_sel_n     = !(~u11c_g2b_n && cpu_addr[2:0] == 3'b110);
     filter_ff_clk = !(~u11c_g2b_n && cpu_addr[2:0] == 3'b111);
+    // VLM5030 control window at 0xE000 (MAME: select 0x78 — address bits
+    // 3-6 carry the control signals, bits 12-7 must be zero).
+    speech_cs     = !(~u11c_g2b_n && cpu_addr[2:0] == 3'b000 && cpu_addr[12:7] == 6'd0);
 end
 
 // Z80 data input mux.
 always @(*) begin
     case (1'b1)
         ~rom_ce_n:             cpu_data_in = z80_data;
-        ~ram_cs && ~cpu_rd_n:  cpu_data_in = cpu_ram_data;
+        ~ram_cs && ~cpu_rd_n:  cpu_data_in = sram_q;
+        ~vlm_ram_cs && ~cpu_rd_n: cpu_data_in = vlm_ram_q;
         ~ay7_bdir && ay7_bc1:  cpu_data_in = ay7_data;
         ~ay8_bdir && ay8_bc1:  cpu_data_in = ay8_data;
         ~data_oc_n:            cpu_data_in = data_ff_out;
@@ -151,14 +185,56 @@ always @(posedge clk) begin
     end
 end
 
-// JTFRAME channel RAM, K5289, and PSG instances.
-jtframe_ram #(.AW(11)) u_audio_cpu_ram(
-    .clk  (clk),
-    .cen  (cpu_cen),
-    .addr (cpu_addr[10:0]),
-    .data (cpu_data_out),
-    .we   (ram_we),
-    .q    (cpu_ram_data)
+// VLM5030 speech: control registers follow MAME's speech_w — the data
+// byte is latched on the falling edge of address bit 3 between writes,
+// bit 5 drives ST, bit 6 drives RST.
+always @(posedge clk) begin
+    if (rst) begin
+        vlm_cmd <= 8'd0;
+        vlm_st <= 1'b0;
+        vlm_rst_pin <= 1'b0;
+        speech_prev_a3 <= 1'b0;
+    end else if (speech_wr) begin
+        if (speech_prev_a3 && !cpu_addr[3]) vlm_cmd <= cpu_data_out;
+        speech_prev_a3 <= cpu_addr[3];
+        vlm_st <= cpu_addr[5];
+        vlm_rst_pin <= cpu_addr[6];
+    end
+end
+
+// Voice RAM: 2kB shared between the Z80 (port 0) and the VLM5030
+// (port 1). Phrase data is uploaded by the sound CPU at runtime.
+jtframe_dual_ram #(.AW(11), .DW(8)) u_voice_ram(
+    .clk0 (clk),
+    .data0(cpu_data_out),
+    .addr0(cpu_addr[10:0]),
+    .we0  (vlm_ram_we),
+    .q0   (vlm_ram_q),
+    .clk1 (clk),
+    .data1(8'd0),
+    .addr1(vlm_addr),
+    .we1  (1'b0),
+    .q1   (vlm_ram_q1)
+);
+
+vlm5030_gl u_vlm(
+    .i_clk  (clk),
+    .i_oscen(cen_3p5),
+    .i_rst  (rst | vlm_rst_pin),
+    .i_start(vlm_st),
+    .i_vcu  (1'b0),
+    .i_vref (1'b1),
+    .i_tst1 (1'b0),
+    .o_tst2 (),
+    .i_tst3 (1'b1),
+    .o_tst4 (),
+    .i_d    (vlm_d),
+    .o_a    (vlm_a_full),
+    .o_me_l (vlm_me_n),
+    .o_mte  (),
+    .o_bsy  (),
+    .o_dao  (),
+    .o_audio(vlm)
 );
 
 jttbee_k5289 u_k5289(
@@ -296,6 +372,11 @@ assign wav1          = 8'd0;
 assign wav2          = 8'd0;
 assign rc33_en       = 1'b0;
 assign rc47_en       = 1'b0;
+assign vlm           = 10'd0;
+assign sram_addr     = 13'd0;
+assign sram_din      = 8'd0;
+assign sram_we_hi    = 1'b0;
+assign sram_we_lo    = 1'b0;
 initial st_dout = 8'd0;
 
 `endif
