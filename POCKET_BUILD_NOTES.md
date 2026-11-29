@@ -1,66 +1,20 @@
-# Gradius Pocket — build notes for this fork
+# Gradius Pocket
 
-**Gradius Pocket** is the name we use for this project: the `cores/nemsis`
-core from [jotego/jtcores](https://github.com/jotego/jtcores) — Nemesis, the
-overseas version of Konami's first **Gradius** (GX400 hardware, 1985) —
-compiled for the **Analogue Pocket**, a target the core supports in source
-but had never been released or tested on. (The core's internal id stays
-`jtnemsis`; "Gradius Pocket" is the display name used on the Pocket itself,
-set in `Platforms/jtnemsis.json`.)
+The Gradius games are among my all-time favourites. Ports of Gradius II and III already exist, but the original is missing on the Analogue Pocket. This repo's only ambition is to fill that gap.
 
-## What this fork is
+Upstream, Jotego's jtcores already contained a Nemesis core (cores/nemsis), written by Andrea Bogazzi from the GX400-Friends team's work. It targeted MiSTer and had simply never been compiled or released for the Pocket. What happened here:
+- The core is compiled for the Pocket in this fork.
+- A Fire+Bomb combo button and an optional turbo fire were added.
 
-This is a personal fork of jtcores. Its only purpose is the Pocket build
-described above.
+Status: the game runs on my Pocket. I haven't tested it over the long run, and I can't guarantee it works properly through the whole game, or how faithful it is. Comments and feedback are welcome.
 
-## Disclosure — built with an AI assistant
+## Credits
 
-This project was carried out with an **AI assistant (an LLM: Muse, by Meta)**
-doing the technical work.
+The core itself is NOT mine:
+- Jotego — the jtframe framework and jtcores, which this is a fork of.
+- Andrea Bogazzi — the nemsis core integration.
+- GX400-Friends (LMN-san, OScherler, Raki) — the original GX400 core.
 
-The owner of this fork, Syl, is **not a developer**. He does not know jtframe
-and did not write or modify any core code. He simply wanted to be able to play
-the first Gradius on his Analogue Pocket, asked the AI to take charge of the
-project, supplied his own MAME ROM set for the game ROM build, and performed
-the hardware testing on his own Pocket. Every other step — the fork changes
-below, the build setup, the packaging and the card installation — was done by
-the AI under his direction.
+## Me and the AI
 
-## Credit
-
-All credit for the core itself goes to its authors: the GX400-Friends team
-(LMN-san, OScherler, Raki) for the original GX400 core, and Andrea Bogazzi for
-integrating it into jtcores as `nemsis`. This fork adds no core code.
-
-## Changes vs upstream jtcores
-
-- Removed the `modules/jt539` submodule: the upstream repository it pointed to
-  has been deleted, which made every checkout of the repo fail. No core
-  references it.
-- Removed `pocket` from the `nemsis` line in `.beta.yaml`, so the Pocket build
-  is compiled without jtframe's beta lock and needs no `beta.bin`.
-- Nothing else in the source tree is modified.
-
-## Build
-
-- GitHub Actions workflow "Compile selected cores"
-  (`compile-custom.yaml`), inputs: `core=nemsis`, `target=pocket`.
-- No `beta.bin` is required: the core is compiled without jtframe's beta
-  lock (the lock only exists for cores listed in `.beta.yaml`).
-
-## Result — hardware verified
-
-- Build of 2026-11-28 succeeded: Quartus full compilation, 0 errors, timing
-  met (positive setup/hold slack on the Pocket's Cyclone V 5CEBA4).
-- The package was installed on a real Analogue Pocket the same day and
-  **the game runs** (tested by Syl, 2026-11-28). Both the regular set
-  (`nemesis`) and the World/UK variant (`nemesisuk`) were built and installed.
-- The core is labelled **Beta** upstream — expect possible imperfections.
-  Sleep mode is not supported by this core.
-
-## ROMs
-
-No game ROMs are included in this fork or its build artifacts, and none will
-be added. The game ROM (`nemesis.rom`) is assembled from your own MAME
-`nemesis.zip` set following the MRA file included in the build output, and
-belongs in `Assets/jtnemsis/common/` on the Pocket's SD card.
+I'm not a developer. I asked an AI assistant (Muse) to take charge of the technical side: the fork changes, the builds, the packaging and the card installation are its work, done under my direction. I'm not looking for any praise for my work, but I'm happy if this project lets others enjoy Gradius (until a real developer takes on a cleaner conversion). No ROMs are included in this repo.
