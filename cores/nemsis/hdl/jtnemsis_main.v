@@ -197,8 +197,31 @@ assign u13j_mmr_cs = ~u13j_g_n;
 // ** 8-Bit DIP Switch                **
 // ** [DIP] @ 5G                      **
 assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] };
-assign input_mux_b = { 1'b0, ~joystick1[6], ~joystick1[5], ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
-assign input_mux_c = { 1'b0, ~joystick2[6], ~joystick2[5], ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
+// --- Gradius Pocket additions (fork-only, not upstream) --------------------
+// Optional turbo (autofire) for Fire and Bomb, toggled by spare DIP bits
+// 19-20, exposed as Core Settings on Pocket through the Interact presets.
+// The DIP word defaults to all-ones, so the bits are active-low:
+// 0 = turbo on, 1 = turbo off (the default). 3-button configuration:
+// no 4th button is declared, the input path is otherwise the stock one.
+wire turbo_fire  = ~dipsw[19];
+wire turbo_bomb  = ~dipsw[20];
+
+reg  [18:0] turbo_cnt;
+always @(posedge clk) begin
+    if( rst )
+        turbo_cnt <= 19'd0;
+    else if( pxl_cen )
+        turbo_cnt <= turbo_cnt + 19'd1;
+end
+wire turbo_pulse = turbo_cnt[18];   // ~11.7 Hz square wave at 6.144 MHz cen
+
+wire fire1 = turbo_fire ? ( joystick1[5] & turbo_pulse ) : joystick1[5];
+wire bomb1 = turbo_bomb ? ( joystick1[6] & turbo_pulse ) : joystick1[6];
+wire fire2 = turbo_fire ? ( joystick2[5] & turbo_pulse ) : joystick2[5];
+wire bomb2 = turbo_bomb ? ( joystick2[6] & turbo_pulse ) : joystick2[6];
+
+assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
+assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 assign input_mux_d = dipsw[23:16];
 
 assign input_mux_sel = cpu_addr[2:1];
