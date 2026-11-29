@@ -214,10 +214,14 @@ always @(posedge clk) begin
 end
 wire turbo_pulse = turbo_cnt[18];   // ~11.7 Hz square wave at 6.144 MHz cen
 
-wire fire1 = turbo ? ( joystick1[5] | ~turbo_pulse ) : joystick1[5];
-wire bomb1 = turbo ? ( joystick1[6] | ~turbo_pulse ) : joystick1[6];
-wire fire2 = turbo ? ( joystick2[5] | ~turbo_pulse ) : joystick2[5];
-wire bomb2 = turbo ? ( joystick2[6] | ~turbo_pulse ) : joystick2[6];
+// Fire+Bomb combo on the 4th button (X): forces Fire and Bomb pressed
+// (active-low 0), overriding the turbo gate, like holding A+B together.
+wire combo1 = ~joystick1[7];
+wire combo2 = ~joystick2[7];
+wire fire1 = combo1 ? 1'b0 : ( turbo ? ( joystick1[5] | ~turbo_pulse ) : joystick1[5] );
+wire bomb1 = combo1 ? 1'b0 : ( turbo ? ( joystick1[6] | ~turbo_pulse ) : joystick1[6] );
+wire fire2 = combo2 ? 1'b0 : ( turbo ? ( joystick2[5] | ~turbo_pulse ) : joystick2[5] );
+wire bomb2 = combo2 ? 1'b0 : ( turbo ? ( joystick2[6] | ~turbo_pulse ) : joystick2[6] );
 
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
