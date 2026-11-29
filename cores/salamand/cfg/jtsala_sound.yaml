@@ -1,19 +1,17 @@
 salamand:
   - get:
       - jtsala_sound.v
-      - jtsala_k5289.v
+      # K007232 PCM (MiSTer model by Raki, imported as-is)
+      - K007232.v
+      # VLM5030 (VHDL, gate-level model by the MiSTer community)
+      - vlm5030_gl.vhd
+      - vlm5030_pack.vhd
+      - vlm5030_subcircuits.vhd
 
 jtframe:
   - from: cpu
     get:
       - jtframe_z80.yaml
-# AY-3-8910 x2
-jt12/jt49:
-  - get:
-      - jt49_div.v
-      - jt49_cen.v
-      - jt49_eg.v
-      - jt49_noise.v
-      - jt49.v
-      - jt49_bus.v
-      - jt49_exp.v
+
+# YM2151
+jt51:

@@ -26,20 +26,11 @@ module jtsalamand_game(
 	`include "jtframe_game_ports.inc" // see $JTFRAME/hdl/inc/jtframe_game_ports.inc
 );
 
-localparam [21:0] WAV1_OFFSET = 22'h04_4000,
-                  WAV2_OFFSET = 22'h04_4100,
-                  PROM_END    = 22'h04_4200;
-
 // ---------------------------------------------------------------------------
 // Interconnection Signals
 // ---------------------------------------------------------------------------
 
 wire        cen_9, pxl_cenb, clk6, cen_3p5, cen_1p7, audio_div_cen;
-wire [  3:0] wav1_data, wav2_data;
-wire [  7:0] wav1_vol_data, wav2_vol_data;
-wire [ 7:0] wav1_addr, wav1_vol_addr, wav2_addr, wav2_vol_addr;
-wire [ 7:0] prog_addr_wave1, prog_addr_wave2;
-wire        prom_a01_we, prom_a02_we;
 wire [18:1] req_main_addr;
 wire        req_main_cs;
 
@@ -59,25 +50,14 @@ wire        preLHBL, preLVBL;
 wire [ 1:0] color_source;
 reg  [ 1:0] color_source_rgb;
 wire [ 7:0] st_main, st_sound, status_data;
-wire        rc33_en, rc47_en;
 
 assign dip_flip = 0;
 assign main_cs    = req_main_cs & (~uds_n | ~lds_n);
 assign main_addr  = req_main_addr;
-assign prog_addr_wave1 = prog_addr[7:0] - WAV1_OFFSET[7:0];
-assign prog_addr_wave2 = prog_addr[7:0] - WAV2_OFFSET[7:0];
-assign prom_a01_we = prom_we && ( prog_addr >= WAV1_OFFSET ) && ( prog_addr < WAV2_OFFSET );
-assign prom_a02_we = prom_we && ( prog_addr >= WAV2_OFFSET ) && ( prog_addr < PROM_END    );
 assign status_data = debug_bus[7:6] == 2'd0 ? st_main  :
                      debug_bus[7:6] == 2'd1 ? st_sound : 8'd0;
 assign debug_view  = status_data;
 assign preLVBL     = ~vblank;
-assign ay7e_rcen = { ~rc33_en & rc47_en,
-                     rc33_en & ~rc47_en,
-                     rc33_en & rc47_en };
-assign ay8e_rcen = rc47_en;
-assign wav1_rcen = rc47_en;
-assign wav2_rcen = rc47_en;
 
 `ifdef JTFRAME_STATUS
 assign st_dout = status_data;
@@ -105,56 +85,6 @@ jtsala_gx400_cen u_cen(
 	.cen_3p5             ( cen_3p5           ),
 	.cen_1p7             ( cen_1p7           ),
 	.audio_div_cen       ( audio_div_cen     )
-);
-
-// ** 1K (256 x 4) NiCR PROM **
-// ** [6301] @ 7A            **
-jtframe_prom #( .AW(8), .DW(4) ) u_wav1_rom(
-	.clk     ( clk             ),
-	.cen     ( 1'b1            ),
-	.rd_addr ( wav1_addr       ),
-	.wr_addr ( prog_addr_wave1 ),
-	.data    ( prog_data[3:0]  ),
-	.we      ( prom_a01_we     ),
-	.q       ( wav1_data       )
-);
-
-// ** 1K (256 x 4) NiCR PROM **
-// ** [6301] @ 7B            **
-jtframe_prom #( .AW(8), .DW(4) ) u_wav2_rom(
-	.clk     ( clk             ),
-	.cen     ( 1'b1            ),
-	.rd_addr ( wav2_addr       ),
-	.wr_addr ( prog_addr_wave2 ),
-	.data    ( prog_data[3:0]  ),
-	.we      ( prom_a02_we     ),
-	.q       ( wav2_data       )
-);
-
-// Volume table: models the switched resistor ladders at the output of the 6301
-// PROMs @ 7A, 7B. Not a PCB ROM -- a computed constant, so it is built in
-// rather than carried by the MRA. Two readers -> two copies.
-
-jtframe_prom #( .AW(8),
-	.SIMHEX("prom_vol.hex"), .SYNHEX("prom_vol.hex")) u_wav1_vol_rom(
-	.clk     ( clk                ),
-	.cen     ( 1'b1               ),
-	.rd_addr ( wav1_vol_addr      ),
-	.wr_addr ( 8'd0               ),
-	.data    ( 8'd0               ),
-	.we      ( 1'b0               ),
-	.q       ( wav1_vol_data      )
-);
-
-jtframe_prom #( .AW(8),
-	.SIMHEX("prom_vol.hex"), .SYNHEX("prom_vol.hex")) u_wav2_vol_rom(
-	.clk     ( clk                ),
-	.cen     ( 1'b1               ),
-	.rd_addr ( wav2_vol_addr      ),
-	.wr_addr ( 8'd0               ),
-	.data    ( 8'd0               ),
-	.we      ( 1'b0               ),
-	.q       ( wav2_vol_data      )
 );
 
 // ---------------------------------------------------------------------------
@@ -335,46 +265,43 @@ jtsala_gx400a_video u_video(
 );
 
 // ---------------------------------------------------------------------------
-// The sound board exposes native unsigned sources to JTFRAME's audio mixer.
-//
-// STUB (CPU stage): this is still the Nemesis sound board, parked with its
-// main-side inputs inactive (sound held off). The sound stage replaces it
-// with the Salamander board (Z80 + YM2151 + K007232 + VLM5030), whose
-// main-side interface is the level pair sndcode[7:0] / sndint driven by
-// u_main above -- see the contract note in jtsala_main.v.
+// Salamander sound board (Z80 + YM2151 + K007232 + VLM5030). Its main-side
+// interface is the level pair sndcode[7:0] / sndint driven by u_main above
+// -- see the contract note in jtsala_main.v. The board reads its ROM, the
+// VLM5030 voice ROM and the K007232 sample ROM through the mem.yaml SDRAM
+// buses and exposes the ym / pcm / vlm channels to the framework mixer.
 // ---------------------------------------------------------------------------
 
 jtsala_sound u_sound(
 	.clk              ( clk               ),
-	.cpu_cen          ( sndcpu_cen        ),
+	.rst              ( rst               ),
 	.cen_3p5          ( cen_3p5           ),
 	.cen_1p7          ( cen_1p7           ),
-	.audio_div_cen    ( audio_div_cen     ),
+	.cpu_cen          ( sndcpu_cen        ),
 
-	.rst              ( rst               ),
-	.main_db          ( 8'd0              ),
-	.data_n           ( 1'b1              ),
-	.sound_on_n       ( 1'b1              ),
+	.sndcode          ( sndcode           ),
+	.sndint           ( sndint            ),
 
-	.z80_cs           ( audio_cs          ),
-	.z80_addr         ( audio_addr        ),
-	.z80_data         ( audio_data        ),
+	.audio_cs         ( audio_cs          ),
+	.audio_addr       ( audio_addr        ),
+	.audio_data       ( audio_data        ),
 
-	.wav1_addr        ( wav1_addr         ),
-	.wav1_vol_addr    ( wav1_vol_addr     ),
-	.wav2_addr        ( wav2_addr         ),
-	.wav2_vol_addr    ( wav2_vol_addr     ),
-	.wav1_data        ( wav1_data         ),
-	.wav1_vol_data    ( wav1_vol_data     ),
-	.wav2_data        ( wav2_data         ),
-	.wav2_vol_data    ( wav2_vol_data     ),
+	.vlm_cs           ( vlm_cs            ),
+	.vlm_addr         ( vlm_addr          ),
+	.vlm_data         ( vlm_data          ),
+	.vlm_ok           ( vlm_ok            ),
 
-	.ay7e             ( ay7e              ),
-	.ay8e             ( ay8e              ),
-	.wav1             ( wav1              ),
-	.wav2             ( wav2              ),
-	.rc33_en          ( rc33_en           ),
-	.rc47_en          ( rc47_en           ),
+	.k007232_cs       ( k007232_cs        ),
+	.k007232_addr     ( k007232_addr      ),
+	.k007232_data     ( k007232_data      ),
+	.k007232_ok       ( k007232_ok        ),
+
+	.ym_l             ( ym_l              ),
+	.ym_r             ( ym_r              ),
+	.pcm_l            ( pcm_l             ),
+	.pcm_r            ( pcm_r             ),
+	.vlm              ( vlm               ),
+
 	.debug_bus        ( debug_bus         ),
 	.st_dout          ( st_sound          )
 );

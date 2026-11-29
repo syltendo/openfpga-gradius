@@ -1,46 +1,37 @@
-# GX400 audio sources and the board's switched analog filters.
+# Salamander (GX587) audio sources and the board's output filters.
+# Channel gains are the MAME add_route levels for salamand
+# (ymsnd 1.2, k007232 0.08, vlm5030 2.50).
 audio:
   rsum: 10k # gain normalization reference; not a claimed PCB load
-  gain: 0.5 # reserve headroom for all four sources playing together
+  gain: 0.5 # reserve headroom for all three sources playing together
   channels:
-    # Each AY output is already summed by jt49. Preserve the gain balance
-    # measured in the original core after applying the board's input resistors.
-    - name: ay7e
-      data_width: 10
-      unsigned: true
-      dcrm: true
+    # YM2151 (jt51), stereo. MAME routes are 1.2 per side (its note about
+    # swapped sides is not applied, same as the MiSTer core).
+    # GX587 filter (schematic sheet 2/2): C44 33n sees
+    # R82 1k || (R83 1k + R14 1k) = 667R -> 7.2kHz low pass.
+    - name: ym
+      data_width: 16
+      stereo: true
       rsum: 10k
-      pre: 0.659
-      # Banks: both caps; 33n only; 4.7u only. rc_en selects one-hot pairs.
-      rc:
-        - { r: 1.194k, c: 33n }
-        - { r: 1.66k, c: 4.7u }
-        - { r: 1.194k, c: 33n }
-        - { r: 0, c: 0 }
-        - { r: 0, c: 0 }
-        - { r: 1.66k, c: 4.7u }
-      rc_en: true
-    - name: ay8e
+      pre: 1.2
+      rc: [{ r: 667, c: 33n }]
+    # K007232, stereo: channel A to the left output, B to the right
+    # (MAME's volume_callback gives A gain only on speaker side 0 and B
+    # only on side 1). The sound module scales each channel by its
+    # volume nibble, (sample-64)*vol, so the 0.08 route gain applies
+    # after the chip's volume DAC, as in MAME.
+    # GX587 filter: C28 470p sees (100k ladder + R51 20k) || 23.5k
+    # = 19.65k -> 17.2kHz low pass.
+    - name: pcm
+      data_width: 11
+      stereo: true
+      rsum: 10k
+      pre: 0.08
+      rc: [{ r: 19.65k, c: 470p }]
+    # VLM5030 speech (signed 10-bit, ~8.1kHz sample rate).
+    # Its GX587 band pass (339Hz HP + 339Hz LP) is not modelled; the
+    # MAME route gain for salamand is 2.50.
+    - name: vlm
       data_width: 10
-      unsigned: true
-      dcrm: true
-      rsum: 12k
-      pre: 1.0
-      rc: [{ r: 1.66k, c: 4.7u }]
-      rc_en: true
-    - name: wav1
-      data_width: 8
-      unsigned: true
-      dcrm: true
-      rsum: 12k
-      pre: 0.1885
-      rc: [{ r: 1.66k, c: 4.7u }]
-      rc_en: true
-    - name: wav2
-      data_width: 8
-      unsigned: true
-      dcrm: true
-      rsum: 12k
-      pre: 0.1885
-      rc: [{ r: 1.66k, c: 4.7u }]
-      rc_en: true
+      rsum: 10k
+      pre: 2.5
