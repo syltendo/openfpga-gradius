@@ -215,10 +215,10 @@ always @(posedge clk) begin
 end
 wire turbo_pulse = turbo_cnt[18];   // ~11.7 Hz square wave at 6.144 MHz cen
 
-wire fire1 = turbo_fire ? ( joystick1[5] & turbo_pulse ) : joystick1[5];
-wire bomb1 = turbo_bomb ? ( joystick1[6] & turbo_pulse ) : joystick1[6];
-wire fire2 = turbo_fire ? ( joystick2[5] & turbo_pulse ) : joystick2[5];
-wire bomb2 = turbo_bomb ? ( joystick2[6] & turbo_pulse ) : joystick2[6];
+wire fire1 = turbo_fire ? ( joystick1[5] | ~turbo_pulse ) : joystick1[5];
+wire bomb1 = turbo_bomb ? ( joystick1[6] | ~turbo_pulse ) : joystick1[6];
+wire fire2 = turbo_fire ? ( joystick2[5] | ~turbo_pulse ) : joystick2[5];
+wire bomb2 = turbo_bomb ? ( joystick2[6] | ~turbo_pulse ) : joystick2[6];
 
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
