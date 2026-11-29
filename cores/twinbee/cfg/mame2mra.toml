@@ -27,7 +27,7 @@ regions=[
     # those two chips under region "maincpu" (offsets 0x80000/0x80001), so
     # mame2mra only knows one maincpu region. With no_offset the four chips
     # pack sequentially: code 64kB at 0, data 256kB at 0x10000 — exactly the
-    # layout the decoder expects (JTTBEE_MAINDATA_START, see mem.yaml).
+    # layout the decoder expects (JTTWINBEE_MAINDATA_START, see mem.yaml).
     { name="maincpu",  width=16, no_offset=true, reverse=true },
     { name="audiocpu", start="JTFRAME_BA1_START"  },
     { name="k005289",  start="JTFRAME_PROM_START" },

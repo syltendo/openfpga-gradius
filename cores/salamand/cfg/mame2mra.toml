@@ -22,8 +22,8 @@ regions=[
     # error -> double fault -> CPU halts after 12 bus cycles.
     { name="maincpu",  width=16, no_offset=true, reverse=true },
     { name="audiocpu", start="JTFRAME_BA1_START"  },
-    { name="vlm",      start="JTSALA_VLM_START"  },
-    { name="k007232",  start="JTSALA_K007232_START"  },
+    { name="vlm",      start="JTSALAMAND_VLM_START"  },
+    { name="k007232",  start="JTSALAMAND_K007232_START"  },
 ]
 
 order=["maincpu", "audiocpu", "vlm", "k007232"]
