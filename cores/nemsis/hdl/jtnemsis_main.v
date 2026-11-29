@@ -75,8 +75,8 @@ module jtnemsis_main
     output reg [ 4:0] green,
     output reg [ 4:0] blue,
 
-    input  [ 6:0] joystick1,
-    input  [ 6:0] joystick2,
+    input  [ 7:0] joystick1,
+    input  [ 7:0] joystick2,
     input  [ 1:0] coin,
     input  [ 1:0] cab_1p,
     input  [23:0] dipsw,
