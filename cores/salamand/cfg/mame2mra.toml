@@ -8,10 +8,14 @@ sourcefile=[ "nemesis.cpp" ]
 # nemesis.cpp also holds Nemesis, TwinBee, Konami GT, City Bomber... which
 # this core does not implement. Keep only Salamander (GX587 ROM board).
 mustbe.machines=[ "salamand" ]
+main=[ "salamand" ]
 
 [buttons]
+# Life Force (Japan) uses a 3rd button (Power-up); Salamander itself uses
+# only Shot/Missile. The layout switch lives in the shell (dipsw[20]):
+# 2-button mode maps Shot->B, Missile->A; 3-button mode maps Power-up->X.
 names=[
-    { names="Shot,Missile", map="BA" },
+    { names="Shot,Missile,Power-up", map="BAX" },
 ]
 
 [ROM]

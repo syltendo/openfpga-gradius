@@ -90,8 +90,11 @@ jtsala_gx400_cen u_cen(
 // ---------------------------------------------------------------------------
 // Player/system inputs, assembled as active-high bytes in the MAME layout
 // (INPUT_PORTS(salamand) in doc/nemesis.cpp). jtframe joystick bits:
-// [0]=right, [1]=left, [2]=down, [3]=up, [4]=Shot, [5]=Missile (fixed
-// layout; the MiSTer core's DIPSW3 button-layout switch is dropped).
+// [0]=right, [1]=left, [2]=down, [3]=up, [4]=Shot, [5]=Missile,
+// [6]=Power-up. DIPSW3[4] (dipsw[20]) selects the button layout, as in the
+// MiSTer core: 1 = 2-button (Salamander: Shot, Missile), 0 = 3-button
+// (Life Force (Japan): Power-up, Shot, Missile). The bit defaults to 1,
+// so Salamander plays correctly out of the box.
 // IN0 bits 5-7 are the SW3 DIP switches (flip screen, unused, test),
 // parked at their inactive (high) defaults; IN1 bit 7 is the cabinet
 // DIP, parked low (upright).
@@ -99,10 +102,11 @@ jtsala_gx400_cen u_cen(
 
 wire [7:0] in0, in1, in2;
 wire       coin1 = dipsw[10] ? ( coin[0] | coin[1] ) : coin[0]; // DIPSW2[2]: one coin slot
+wire       btn3  = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
 assign in0 = { 3'b111, cab_1p[1], cab_1p[0], service, coin[1], coin1 };
-assign in1 = { 2'b00, joystick1[5], joystick1[4], joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
-assign in2 = { 2'b00, joystick2[5], joystick2[4], joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
+assign in1 = { 1'b0, btn3 ? joystick1[5] : 1'b0, btn3 ? joystick1[4] : joystick1[5], btn3 ? joystick1[6] : joystick1[4], joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
+assign in2 = { 1'b0, btn3 ? joystick2[5] : 1'b0, btn3 ? joystick2[4] : joystick2[5], btn3 ? joystick2[6] : joystick2[4], joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
 
 // ---------------------------------------------------------------------------
 // Main board
