@@ -23,7 +23,18 @@ You can read the whole license file at http://www.gnu.org/licenses/
 */
 
 //================================================================================
-//  Nemesis Main Module (68000 CPU board minus audio)
+//  Salamander Main Module (68000 CPU board minus audio, GX587 board)
+//
+//  Adapted from Salamander_cpu.v of the MiSTer Salamander core onto the
+//  jtframe shell contract of the Nemesis main: fx68k clock enables,
+//  DTACK flip-flops and the SDRAM main bus follow the Nemesis pattern.
+//  The CPU map and latch semantics follow MAME's salamand_map and
+//  INPUT_PORTS(salamand) in doc/nemesis.cpp.
+//
+//  Sound link contract (consumed by the sound board, next stage):
+//    sndcode[7:0]  level: last byte written to the sound latch (0x0C0001)
+//    sndint        level: outlatch bit 3 (sound_irq); the sound board
+//                  edge-detects the rising edge to interrupt its Z80
 //================================================================================
 
 `default_nettype none
@@ -35,7 +46,7 @@ module jtsala_main
     input         pxl_cen,
     input         cen_9,
     input         vblank,       // Existing preLVBL_n polarity: high while blank.
-    input         v256,
+    input         v256,         // 256V / frame-parity signal from the video board.
     input         clk6,         // Physical 6 MHz clock level, not an enable.
     input         h1_n,
     input         h2,
@@ -53,14 +64,13 @@ module jtsala_main
     output        vcs1,
     output        vzcs,
 
-    output [17:1] main_addr,
+    output [18:1] main_addr,
     output        main_cs,      // Active high SDRAM request.
     input  [15:0] main_data,
     input         main_ok,
 
-    output        sound_on_n,
-    output        data_n,
-    output [ 7:0] sound_db,
+    output [ 7:0] sndcode,
+    output        sndint,
 
     output [15:1] video_addr,
     input  [15:0] video_din,    // Data entering main from the video bus.
@@ -75,12 +85,10 @@ module jtsala_main
     output reg [ 4:0] green,
     output reg [ 4:0] blue,
 
-    input  [ 6:0] joystick1,
-    input  [ 6:0] joystick2,
-    input  [ 1:0] coin,
-    input  [ 1:0] cab_1p,
-    input  [23:0] dipsw,
-    input         service,
+    input  [ 7:0] in0,          // Active-high input bytes, MAME layout,
+    input  [ 7:0] in1,          // assembled in the game shell.
+    input  [ 7:0] in2,
+    input  [23:0] dipsw,        // [7:0]=DIPSW1 (SW1), [15:8]=DIPSW2 (SW2)
     input         dip_pause,
 
     input  [ 7:0] debug_bus,
@@ -99,68 +107,54 @@ module jtsala_main
 reg         cpu_cen, cpu_cenb;
 
 // address and data buses
-wire        as_n, rnw, vpa_n, int16_n, int32_n, u16f_d1, u16f_d2;
-wire        cpu_halt_n, irq16_set, irq32_set;
+wire        as_n, rnw, vpa_n;
+wire        cpu_halt_n;
 wire        ram_lo_we, ram_hi_we, video_cs_n;
-wire [ 7:0] u11k_latch_din, u13j_latch_din;
 reg         dtack_n;
 reg  [ 2:0] ipl_n;
-wire [ 1:0] input_mux_sel;
-wire [ 7:0] input_mux_a, input_mux_b, input_mux_c, input_mux_d;
 wire        dtack_other_n, dtack_vzure_objram_n, dtack_vram_chara_n;
-wire        idt, vzure_objram_cs_n, vram_chara_cs_n, lanes_idle, clk6_1h_2h;
-wire        u11k_q0, u11k_q1, u11k_q2, u11k_q3;
-wire        u11k_q4, u11k_q5, u11k_q6, u11k_q7;
-wire        u13j_q0, u13j_q1, u13j_q2, u13j_q3;
-wire        u13j_q4, u13j_q5, u13j_q6, u13j_q7;
-wire [ 7:0] u11k_ioctl_din, u13j_ioctl_din;
+wire        lanes_idle, clk6_1h_2h;
 wire [23:1] cpu_addr;
 wire [15:0] cpu_dout;
 reg  [15:0] cpu_din;
 wire [ 7:0] ram_hi_dout, ram_lo_dout;
-wire [ 7:0] u11k_out, u13j_out;
-reg  [ 7:0] input_mux_out;
+reg  [ 7:0] io_byte;
 
-// chip selects
-wire        prom_cs_n, ram_cs_n, chara, excs_n, pre_ram_cs_n,
-            vzure, vramcs1, vramcs2, objram, color_ram, u11k_g_n, u13j_g_n,
-            afe_n, input_mux_g_n, dip1_g_n, dip2_g_n;
-reg         reg_ram_cs;
-wire        u11k_mmr_cs, u13j_mmr_cs;
-`ifdef SDRAM_FIX
-wire        udsw_n, ldsw_n;
-reg         dsn_dly;
-`endif
+// chip selects (video selects are active low, as on the Nemesis board)
+wire        prog_cs_n, data_cs_n, rom_cs_n, workram_cs_n, palram_cs_n,
+            syscfg_cs, io0_cs, io1_cs,
+            chara, vzure, vramcs1, vramcs2, objram;
+wire        vzcs_objram_n, vram_chara_n;
+wire        dipsw1_rd, io1_rd;
 
-assign u11k_latch_din = { 7'd0, cpu_dout[0] };
-assign u13j_latch_din = { 7'd0, cpu_dout[8] };
+// system latches and sound latch (byte-wide, see MAME salamand_map)
+reg  [ 7:0] outlatch, intlatch, soundlatch;
+wire        syscfg_wr, sndlatch_wr;
+
+// interrupts: intlatch bit 0 enables IRQ1 (level 1, frame parity / 256V),
+// bit 1 enables IRQ2 (level 2, vblank) -- MAME salamand_intlatch_w.
+wire        irq1_en, irq2_en;
+reg         vblank_z, v256_z;
+reg         irq1_pending, irq2_pending;
 
 `ifndef NOMAIN
 
 // Combinational wiring
 assign video_cs_n = &{ objram, vzure, vramcs1, vramcs2, chara };
-assign irq16_set = ~int16_n;
-assign irq32_set = ~int32_n;
-assign ram_lo_we = &{ ~ram_cs_n, ~rnw, ~lds_n };
-assign ram_hi_we = &{ ~ram_cs_n, ~rnw, ~uds_n };
+assign ram_lo_we = &{ ~workram_cs_n, ~rnw, ~lds_n };
+assign ram_hi_we = &{ ~workram_cs_n, ~rnw, ~uds_n };
 assign cpu_halt_n = ~rst;
-assign idt = 1'b1;
-assign vzure_objram_cs_n = &{ vzure, objram };
-assign vram_chara_cs_n = &{ idt, vramcs1, vramcs2, chara };
 assign lanes_idle = &{ lds_n, uds_n };
 assign clk6_1h_2h = ~|{ clk6, ~h1_n, h2 };
-assign int16_n = u11k_out[0];
-assign int32_n = u11k_out[1];
 assign vpa_n = |{ ~cpu_addr[23], as_n };
-assign main_addr = cpu_addr[17:1];
-assign main_cs = ~prom_cs_n;
-`ifdef SDRAM_FIX
-assign udsw_n = rnw | uds_n;
-assign ldsw_n = rnw | lds_n;
-assign ram_cs_n = dsn_dly ? reg_ram_cs : pre_ram_cs_n;
-`else
-assign ram_cs_n = pre_ram_cs_n;
-`endif
+// The CPU map and the SDRAM download layout are congruent (program at
+// 0x000000, data ROM at 0x040000 in both), so the word address passes
+// through unchanged.
+assign main_addr = cpu_addr[18:1];
+assign main_cs = ~prog_cs_n | ~data_cs_n;
+assign rom_cs_n = &{ prog_cs_n, data_cs_n };
+assign vzcs_objram_n = &{ vzure, objram };
+assign vram_chara_n = &{ vramcs1, vramcs2, chara };
 
 // ---------------------------------------------------------------------------
 // Inputs / Outputs
@@ -178,74 +172,88 @@ assign rw_n         = rnw;
 assign video_addr = cpu_addr[15:1];
 assign video_dout = cpu_dout;
 
-// data output to sound
-assign sound_db     = cpu_dout[7:0];
-assign sound_on_n   = u13j_out[2];
-
-assign u11k_mmr_cs = ~u11k_g_n;
-assign u13j_mmr_cs = ~u13j_g_n;
+// Salamander has no interlace or 288-line latch bit (the MiSTer core ties
+// its video's H288 input low as well).
+assign inter_non = 1'b0;
+assign resolution_288_256 = 1'b0;
 
 // ---------------------------------------------------------------------------
-// Input MUX
+// System latches (0x0A0000-0x0AFFFF, byte-wide -- "direct latch instead
+// of 74259" per MAME). Even byte (UDS) is the outlatch, odd byte (LDS)
+// the intlatch. Writes are qualified with ~rnw; Salamander_cpu latches
+// on the strobes alone, which would also capture read cycles.
 // ---------------------------------------------------------------------------
 
-// MiSTer joystick input is active low, like the Nemesis buttons that are grounded with a pull-up.
-// But there are optocouplers on the PCB that invert the signal, so we have to invert here too.
+assign syscfg_wr = syscfg_cs & ~rnw;
+
+always @(posedge clk) begin
+    if( rst ) begin
+        outlatch <= 8'h00;
+        intlatch <= 8'h00;
+    end else begin
+        if( syscfg_wr & ~uds_n ) outlatch <= cpu_dout[15:8];
+        if( syscfg_wr & ~lds_n ) intlatch <= cpu_dout[7:0];
+    end
+end
+
+// outlatch bit 3 is sound_irq: a level, edge-detected by the sound board.
+assign sndint = outlatch[3];
+// coin lockouts (outlatch bits 1, 2) have no consumer, as in the
+// MiSTer core.
+
+// intlatch bits 2, 3 are the screen flips (MAME gfx_flipx / gfx_flipy).
+assign hflip = intlatch[2];
+assign vflip = intlatch[3];
+
+// ---------------------------------------------------------------------------
+// Sound latch (write at 0x0C0001, low byte)
+// ---------------------------------------------------------------------------
+
+assign sndlatch_wr = io0_cs & ( cpu_addr[2:1] == 2'd0 ) & ~rnw & ~lds_n;
+
+always @(posedge clk) begin
+    if( rst ) soundlatch <= 8'h00;
+    else if( sndlatch_wr ) soundlatch <= cpu_dout[7:0];
+end
+
+assign sndcode = soundlatch;
+
+// ---------------------------------------------------------------------------
+// Interrupts
 //
-// ** 5 x Quad Optocoupler            **
-// ** [PS2401-4] @ 2E, 2F, 2G, 2H, 2J **
-// ** 8-Bit DIP Switch                **
-// ** [DIP] @ 5G                      **
-assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] };
-assign input_mux_b = { 1'b0, ~joystick1[6], ~joystick1[5], ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
-assign input_mux_c = { 1'b0, ~joystick2[6], ~joystick2[5], ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
-assign input_mux_d = dipsw[23:16];
+// Pending flags follow Salamander_cpu: a flag is set by its source edge
+// while enabled, and held cleared while its enable bit is low (the game
+// acknowledges by writing the latch). Sources: vblank rising edge for
+// IRQ2, 256V (frame parity) rising edge for IRQ1.
+// ---------------------------------------------------------------------------
 
-assign input_mux_sel = cpu_addr[2:1];
+assign irq1_en = intlatch[0];
+assign irq2_en = intlatch[1];
 
-// ** 4 x Dual 4-to-1 Line Multiplexer **
-// ** [LS253] @ 3E, 3F, 3G, 3J         **
+always @(posedge clk) begin
+    if( rst ) begin
+        vblank_z     <= 1'b0;
+        v256_z       <= 1'b0;
+        irq1_pending <= 1'b0;
+        irq2_pending <= 1'b0;
+    end else begin
+        vblank_z <= vblank;
+        v256_z   <= v256;
+        if( ~irq2_en ) irq2_pending <= 1'b0;
+        else if( vblank & ~vblank_z ) irq2_pending <= 1'b1;
+        if( ~irq1_en ) irq1_pending <= 1'b0;
+        else if( v256 & ~v256_z ) irq1_pending <= 1'b1;
+    end
+end
+
 always @(*) begin
-	case( input_mux_sel )
-		2'b00: input_mux_out = input_mux_a;
-		2'b01: input_mux_out = input_mux_b;
-		2'b10: input_mux_out = input_mux_c;
-		2'b11: input_mux_out = input_mux_d;
-	endcase
+    if( irq2_pending & dip_pause )
+        ipl_n = 3'b101;   // level 2
+    else if( irq1_pending & dip_pause )
+        ipl_n = 3'b110;   // level 1
+    else
+        ipl_n = 3'b111;
 end
-
-// ---------------------------------------------------------------------------
-// Address Decoding
-// ---------------------------------------------------------------------------
-
-// ** 3 x 3-to-8 Line Decoder **
-// ** [LS138] @ 14J, 6J, 13G  **
-// ** Tri 3-Input NOR Gate    **
-// ** [LS27]  @ 16G           **
-// ** Quad 2-Input NAND Gate  **
-// ** [LS00]  @ 17J           **
-// ** Hex Inverter            **
-// ** [LS04]  @ 12G           **
-// ** Quad 2-Input OR Gate    **
-// ** [LS32]  @ 11E, 4J       **
-
-// ---------------------------------------------------------------------------
-// SDRAM Fix
-// ---------------------------------------------------------------------------
-
-// TODO: see if needed
-
-`ifdef SDRAM_FIX
-
-// ram_cs and vram_cs signals go down before DSWn signals
-// that causes a false read request to the SDRAM. In order
-// to avoid that a little bit of logic is needed:
-
-always @(posedge clk) if( cpu_cen ) begin
-	reg_ram_cs <= pre_ram_cs_n;
-	dsn_dly    <= &{ udsw_n, ldsw_n }; // low if any DSWn was low
-end
-`endif
 
 // ---------------------------------------------------------------------------
 // CPU Clock Enables
@@ -264,137 +272,58 @@ end
 // CPU Data Bus Input
 // ---------------------------------------------------------------------------
 
-// Use = in always @(*) (like in jt_gng/sf).
+// IO1 read mux (IN0 / IN1 / IN2 / DIPSW2 by word address)
+always @(*) begin
+	case( cpu_addr[2:1] )
+		2'd0: io_byte = in0;
+		2'd1: io_byte = in1;
+		2'd2: io_byte = in2;
+		2'd3: io_byte = dipsw[15:8];
+	endcase
+end
 
-// ** Triple 3-Input NAND Gate **
-// ** [LS10] @ 16J             **
-// ** Hex Inverter             **
-// ** [LS04] @ 17G             **
-// ** Dual 4-Input AND Gate    **
-// ** [LS21] @ 12E             **
+assign dipsw1_rd = io0_cs & ( cpu_addr[2:1] == 2'd1 );
+assign io1_rd = io1_cs;
 
 always @(*) begin
 	case( 1'b0 )
-		prom_cs_n:      cpu_din = main_data;
-		ram_cs_n:       cpu_din = { ram_hi_dout, ram_lo_dout };
-		color_ram:      cpu_din = pal_cpu_dout;
-		dip1_g_n:       cpu_din = { 8'h00, dipsw[7:0] };
-		dip2_g_n:       cpu_din = { 8'h00, dipsw[15:8] };
-		input_mux_g_n:  cpu_din = { 8'h00, input_mux_out };
-		u11k_g_n:       cpu_din = { 8'h00, u11k_out };
-		u13j_g_n:       cpu_din = { 8'h00, u13j_out };
+		rom_cs_n:       cpu_din = main_data;
+		workram_cs_n:   cpu_din = { ram_hi_dout, ram_lo_dout };
+		palram_cs_n:    cpu_din = { 8'hff, cpu_addr[1] ? pal_cpu_dout[7:0] : pal_cpu_dout[15:8] };
 		video_cs_n:     cpu_din = video_din;
+		dipsw1_rd:      cpu_din = { 8'hff, dipsw[7:0] };
+		io1_rd:         cpu_din = { 8'hff, io_byte };
 		default:        cpu_din = 16'hffff;
 	endcase
 end
 
 // ---------------------------------------------------------------------------
-// Addressable Latches
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // dtack_n Generation
+//
+// Same flip-flop pattern as the Nemesis main: ROM waits for the SDRAM,
+// scroll/object RAM follow the 1H-timed path, video/char RAM the slower
+// path, everything else (work RAM, palette, latches, IO) the fast path --
+// mirroring the region split of Salamander_cpu's DTACK mux.
 // ---------------------------------------------------------------------------
 
-// from debug connector?
-//
-// ** Octal Buffer **
-// ** [LS244] @ 7K **
-
-// ** Triple 3-Input NAND Gate **
-// ** [LS10] @ 16J             **
-// ** Hex Inverter             **
-// ** [LS04] @ 17G             **
-// ** Quad 2-Input AND Gate    **
-// ** [LS08] @ 11F             **
-
-// ** Dual D Flip-Flop  **
-// ** [LS74] @ 17E, top **
-
-// ** Dual D Flip-Flop     **
-// ** [LS74] @ 17E, bottom **
-
-// ** Hex Inverter         **
-// ** [LS04] @ 17G         **
-// ** Tri 3-Input NOR Gate **
-// ** [LS27]  @ 16G        **
-
-// ** Dual D Flip-Flop **
-// ** [LS74] @ 18F     **
-
-// Schematic feeds prom_cs_n to both A and B selector inputs of mux
-// so that it selects input D. In Verilog we can do it more explicitely
-// by testing 3 signals and having a default case.
-// 
-// ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
-// ** [LS153] @ 16E                                   **
 always @(*) begin
-	case( { prom_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
-		3'b011:  dtack_n = ( lanes_idle | ~main_ok ); // PROM (add ROM OK signal to wait for SDRAM ready)
-		3'b101:  dtack_n = dtack_vzure_objram_n;   // VZURE or OBJRAM
-		3'b110:  dtack_n = dtack_vram_chara_n;     // VRAMCS1-2, CHARA
+	case( { rom_cs_n, vzcs_objram_n, vram_chara_n } )
+		3'b011:  dtack_n = ( lanes_idle | ~main_ok ); // ROM (add ROM OK signal to wait for SDRAM ready)
+		3'b101:  dtack_n = dtack_vzure_objram_n;      // scroll or object RAM
+		3'b110:  dtack_n = dtack_vram_chara_n;        // video/color or char RAM
 		default: dtack_n = dtack_other_n;
 	endcase
 end
 
 // ---------------------------------------------------------------------------
-// Interrupt handling
-// ---------------------------------------------------------------------------
-
-// ** Hex D Flip-Flop    **
-// ** [LS174] @ 17F, top **
-
-// ** Hex D Flip-Flop       **
-// ** [LS174] @ 17F, bottom **
-
-// ** 10–Line to 4-Line Priority Encoder **
-// ** [LS147] @ 16F                      **
-always @(*) begin
-	if( ~u16f_d2 & dip_pause )
-		ipl_n = 3'b101;
-	else if( ~u16f_d1 & dip_pause )
-		ipl_n = 3'b110;
-	else
-		ipl_n = 3'b111;
-end
-
-// ---------------------------------------------------------------------------
-// CPU
-// ---------------------------------------------------------------------------
-
-// ** Hex Inverter         **
-// ** [LS04] @ 17G         **
-// ** Quad 2-Input OR Gate **
-// ** [LS32]  @ 15J        **
-
-// ** 16-Bit Microprocessor **
-// ** [68000] @ 14E         **
-
-// ---------------------------------------------------------------------------
-// ROM
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// RAM
-// ---------------------------------------------------------------------------
-
-// ** 2 x CMOS 64 kbit SRAM **
-// ** [8464] @ 16C, 17C     **
-// ** Hex Inverter **
-// ** [LS04] @ 17G **
-
-// ** 2 x CMOS 64 kbit SRAM **
-// ** [8464] @ 16A, 17A     **
-// ** Hex Inverter **
-// ** [LS04] @ 17G **
-
 // Instances
+// ---------------------------------------------------------------------------
+
 jtsala_palram_if u_palram_if(
-	.cpu_addr ( cpu_addr[11:1] ),
+	.cpu_addr ( cpu_addr[12:1] ),
 	.cpu_din  ( cpu_dout       ),
-	.cs_n     ( color_ram      ),
+	.cs_n     ( palram_cs_n    ),
 	.rnw      ( rnw            ),
-	.uds_n    ( uds_n          ),
 	.lds_n    ( lds_n          ),
 	.pal_addr ( pal_cpu_addr ),
 	.pal_din  ( pal_cpu_din  ),
@@ -403,26 +332,20 @@ jtsala_palram_if u_palram_if(
 
 jtsala_68k_addr_dec u_addr_dec(
 	.as_n           ( as_n           ),
-	.lds_n          ( lds_n          ),
-	.uds_n          ( uds_n          ),
 	.cpu_addr       ( cpu_addr       ),
 
-	.prom_cs_n      ( prom_cs_n      ),
+	.prog_cs_n      ( prog_cs_n      ),
+	.data_cs_n      ( data_cs_n      ),
+	.workram_cs_n   ( workram_cs_n   ),
+	.palram_cs_n    ( palram_cs_n    ),
+	.syscfg_cs      ( syscfg_cs      ),
+	.io0_cs         ( io0_cs         ),
+	.io1_cs         ( io1_cs         ),
 	.chara          ( chara          ),
-	.excs_n         ( excs_n         ),
-	.ram_cs_n       ( pre_ram_cs_n   ),
 	.vzure          ( vzure          ),
 	.vramcs1        ( vramcs1        ),
 	.vramcs2        ( vramcs2        ),
-	.objram         ( objram         ),
-	.color_ram      ( color_ram      ),
-	.u11k_g_n       ( u11k_g_n       ),
-	.u13j_g_n       ( u13j_g_n       ),
-	.data_n         ( data_n         ),
-	.afe_n          ( afe_n          ),
-	.input_mux_g_n  ( input_mux_g_n  ),
-	.dip1_g_n       ( dip1_g_n       ),
-	.dip2_g_n       ( dip2_g_n       )
+	.objram         ( objram         )
 );
 
 jtframe_ff u_17e_top(
@@ -461,29 +384,8 @@ jtframe_ff u_18f(
 	.qn      (                   )
 );
 
-jtframe_ff u_17f_top(
-	.rst     ( rst    ),
-	.clk     ( clk    ),
-	.cen     ( 1'b1     ),
-	.sigedge ( vblank ),
-	.set     ( irq16_set ),
-	.clr     ( 1'b0     ),
-	.din     ( 1'b0     ),
-	.q       ( u16f_d2  ),
-	.qn      (          )
-);
-
-jtframe_ff u_17f_bottom(
-	.rst     ( rst    ),
-	.clk     ( clk    ),
-	.cen     ( 1'b1     ),
-	.sigedge ( v256   ),
-	.set     ( irq32_set ),
-	.clr     ( 1'b0     ),
-	.din     ( 1'b0     ),
-	.q       ( u16f_d1  ),
-	.qn      (          )
-);
+// ** 2 x CMOS SRAM, 32 KB work RAM total **
+// ** (byte lanes split by UDS/LDS, as on the PCB) **
 
 jtframe_ram #( .AW(14) ) u_ram_lo(
 	.clk    ( clk                        ),
@@ -503,116 +405,6 @@ jtframe_ram #( .AW(14) ) u_ram_hi(
 	.q      ( ram_hi_dout                  )
 );
 
-`else
-
-// Keep live generated MMR blocks at known addresses/data during scene playback.
-assign cpu_addr = 23'd0;
-assign cpu_dout = 16'd0;
-assign chacs_n      = 1'b1;
-assign objram_n     = 1'b1;
-assign vcs1         = 1'b1;
-assign vcs2         = 1'b1;
-assign vzcs         = 1'b1;
-assign rw_n         = 1'b1;
-assign uds_n        = 1'b1;
-assign lds_n        = 1'b1;
-assign video_addr = 15'd0;
-assign video_dout = 16'd0;
-assign main_cs       = 1'b0;
-assign main_addr     = 17'd0;
-assign sound_on_n   = 1'b1;
-assign data_n       = 1'b1;
-assign sound_db     = 8'd0;
-assign pal_cpu_addr = 11'd0;
-assign pal_cpu_din  = 16'd0;
-assign pal_cpu_we   = 2'b00;
-assign u11k_mmr_cs = 1'b0;
-assign u13j_mmr_cs = 1'b0;
-
-`endif
-
-// These outputs remain connected during NOMAIN scene runs so the generated
-// MMR restore values continue to control the measured video hardware.
-assign hflip     = u11k_out[2];
-assign vflip     = u11k_out[3];
-assign resolution_288_256   = u11k_out[4];
-assign inter_non = u11k_out[5];
-
-assign st_dout = debug_bus[1:0] == 2'd0 ? u11k_out :
-                 debug_bus[1:0] == 2'd1 ? u13j_out :
-                 debug_bus[1:0] == 2'd2 ? {2'b0, u11k_out[5:0]} : 8'd0;
-
-// The LS259 enables are qualified by LDS/UDS in the address decoder. The
-// measured RTL writes while selected even during read cycles, so rnw is held
-// low here to preserve that addressable-latch behavior.
-
-// ---------------------------------------------------------------------------
-// COLOR RAM
-// ---------------------------------------------------------------------------
-
-// ** Quad 2-Input AND Gate   **
-// ** [LS09] @ 4K, 4L, 5K, 5L **
-assign u13j_out = {u13j_q7, u13j_q6, u13j_q5, u13j_q4,
-                   u13j_q3, u13j_q2, u13j_q1, u13j_q0};
-
-assign u11k_out = {u11k_q7, u11k_q6, u11k_q5, u11k_q4,
-                   u11k_q3, u11k_q2, u11k_q1, u11k_q0};
-
-`ifdef JTFRAME_IOCTL_RD
-assign ioctl_din = ioctl_addr[3] ? u13j_ioctl_din : u11k_ioctl_din;
-`endif
-
-always @( posedge clk ) if( pxl_cen ) begin
-	red   <= pal_video_dout[4:0];
-	green <= pal_video_dout[9:5];
-	blue  <= pal_video_dout[14:10];
-end
-
-jtsalamand_u11k_mmr u11k_mmr(
-	.rst        ( rst             ),
-	.clk        ( clk             ),
-	.cs         ( u11k_mmr_cs       ),
-	.addr       ( cpu_addr[3:1]     ),
-	.rnw        ( 1'b0              ),
-	.din        ( u11k_latch_din ),
-	.dout       (                   ),
-	.u11k_q0    ( u11k_q0           ),
-	.u11k_q1    ( u11k_q1           ),
-	.u11k_q2    ( u11k_q2           ),
-	.u11k_q3    ( u11k_q3           ),
-	.u11k_q4    ( u11k_q4           ),
-	.u11k_q5    ( u11k_q5           ),
-	.u11k_q6    ( u11k_q6           ),
-	.u11k_q7    ( u11k_q7           ),
-	.ioctl_addr ( ioctl_addr[2:0]   ),
-	.ioctl_din  ( u11k_ioctl_din    ),
-	.debug_bus  ( 8'd0              ),
-	.st_dout    (                   )
-);
-
-jtsalamand_u13j_mmr #(.SEEK(8)) u13j_mmr(
-	.rst        ( rst             ),
-	.clk        ( clk             ),
-	.cs         ( u13j_mmr_cs       ),
-	.addr       ( cpu_addr[3:1]     ),
-	.rnw        ( 1'b0              ),
-	.din        ( u13j_latch_din ),
-	.dout       (                   ),
-	.u13j_q0    ( u13j_q0           ),
-	.u13j_q1    ( u13j_q1           ),
-	.u13j_q2    ( u13j_q2           ),
-	.u13j_q3    ( u13j_q3           ),
-	.u13j_q4    ( u13j_q4           ),
-	.u13j_q5    ( u13j_q5           ),
-	.u13j_q6    ( u13j_q6           ),
-	.u13j_q7    ( u13j_q7           ),
-	.ioctl_addr ( ioctl_addr[2:0]   ),
-	.ioctl_din  ( u13j_ioctl_din    ),
-	.debug_bus  ( 8'd0              ),
-	.st_dout    (                   )
-);
-
-`ifndef NOMAIN
 fx68k u_cpu(
 	.clk        ( clk       ), // input - 48 MHz
 	.extReset   ( rst       ), // input - active high (real 68k reset is active low)
@@ -653,6 +445,50 @@ fx68k u_cpu(
 	.VMAn       (             ), // output
 	.E          (             )  // output
 );
+
+assign st_dout = debug_bus[1:0] == 2'd0 ? outlatch :
+                 debug_bus[1:0] == 2'd1 ? intlatch : 8'd0;
+
+`else
+
+// NOMAIN scene runs: keep every output at its idle level.
+assign cpu_addr = 23'd0;
+assign cpu_dout = 16'd0;
+assign chacs_n      = 1'b1;
+assign objram_n     = 1'b1;
+assign vcs1         = 1'b1;
+assign vcs2         = 1'b1;
+assign vzcs         = 1'b1;
+assign rw_n         = 1'b1;
+assign uds_n        = 1'b1;
+assign lds_n        = 1'b1;
+assign inter_non    = 1'b0;
+assign resolution_288_256 = 1'b0;
+assign hflip        = 1'b0;
+assign vflip        = 1'b0;
+assign video_addr = 15'd0;
+assign video_dout = 16'd0;
+assign main_cs       = 1'b0;
+assign main_addr     = 18'd0;
+assign sndcode      = 8'd0;
+assign sndint       = 1'b0;
+assign pal_cpu_addr = 11'd0;
+assign pal_cpu_din  = 16'd0;
+assign pal_cpu_we   = 2'b00;
+assign st_dout      = 8'd0;
+
 `endif
+
+`ifdef JTFRAME_IOCTL_RD
+// Latch state is not part of the ioctl save/restore set yet (the Nemesis
+// LS259 MMR modules do not match Salamander's byte-wide latches).
+assign ioctl_din = 8'd0;
+`endif
+
+always @( posedge clk ) if( pxl_cen ) begin
+	red   <= pal_video_dout[4:0];
+	green <= pal_video_dout[9:5];
+	blue  <= pal_video_dout[14:10];
+end
 
 endmodule

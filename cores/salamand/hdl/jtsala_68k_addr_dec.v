@@ -22,75 +22,61 @@ You can read the whole license file at http://www.gnu.org/licenses/
 */
 
 //================================================================================
-//  68000 CPU Address Decoder
+//  68000 CPU Address Decoder -- Salamander (GX587 board)
+//
+//  Decode follows Salamander_cpu.v of the MiSTer Salamander core: /AS and
+//  A23 gate the decode, A22/A21 are don't care on the PCB, so every region
+//  mirrors every 2 MB in the space below 0x800000. Byte addresses:
+//
+//    prog_cs_n    0x000000-0x01FFFF   program ROM (128 KB)
+//    data_cs_n    0x040000-0x07FFFF   data/mask ROM (256 KB)
+//    workram_cs_n 0x080000-0x087FFF   work RAM (32 KB)
+//    palram_cs_n  0x090000-0x091FFF   palette RAM
+//    syscfg_cs    0x0A0000-0x0AFFFF   outlatch (even byte) / intlatch (odd)
+//    io0_cs       0x0C0000-0x0C1FFF   sound latch write / DIPSW1 read
+//    io1_cs       0x0C2000-0x0C3FFF   IN0 / IN1 / IN2 / DIPSW2 reads
+//    vramcs1      0x100000-0x101FFF   video RAM  (VCS1_n)
+//    vramcs2      0x102000-0x103FFF   color RAM  (VCS2_n)
+//    chara        0x120000-0x12FFFF   char RAM   (CHACS_n)
+//    objram       0x180000-0x180FFF   object RAM (OBJRAM_n)
+//    vzure        0x190000-0x190FFF   scroll RAM (VZCS_n)
+//
+//  Video selects are active low, matching the video module's convention.
 //================================================================================
 
 `default_nettype none
 
 module jtsala_68k_addr_dec(
     input        as_n,
-    input        lds_n,
-    input        uds_n,
     input [23:1] cpu_addr,
 
-    output reg   prom_cs_n,
-    output reg   chara,
-    output reg   excs_n,
-    output reg   ram_cs_n,
-    output reg   vzure,
-    output reg   vramcs1,
-    output reg   vramcs2,
-    output reg   objram,
-    output reg   color_ram,
-    output reg   u11k_g_n,
-    output reg   u13j_g_n,
-    output reg   data_n,
-    output reg   afe_n,
-    output reg   input_mux_g_n,
-    output reg   dip1_g_n,
-    output reg   dip2_g_n
+    output       prog_cs_n,
+    output       data_cs_n,
+    output       workram_cs_n,
+    output       palram_cs_n,
+    output       syscfg_cs,
+    output       io0_cs,
+    output       io1_cs,
+    output       chara,
+    output       vzure,
+    output       vramcs1,
+    output       vramcs2,
+    output       objram
 );
 
-always @(*) begin
-    reg u14j_en, u6j_g2b_n, u6j_en, u13g_g2a_n, u11e_sel_n, u13g_en, dip_sel_n;
+wire dec_en = ~as_n & ~cpu_addr[23];
 
-    // [LS27] @ 16G, [LS00] @ 17J + AS signal
-    u14j_en = cpu_addr[23:19] == 5'b0 && ~as_n;
-
-    // [LS138] @ 14J
-    prom_cs_n = !(u14j_en && cpu_addr[18] == 1'b0); // Y0-Y3
-    chara     = !(u14j_en && cpu_addr[18:16] == 3'b100); // Y4
-    u6j_g2b_n = !(u14j_en && cpu_addr[18:16] == 3'b101); // Y5
-    ram_cs_n  = !(u14j_en && cpu_addr[18:16] == 3'b110); // Y6
-    excs_n    = !(u14j_en && cpu_addr[18:16] == 3'b111); // Y7
-
-    // [LS32] @ 11E, [LS04] @ 12G; grouped with ram_cs_n
-    u6j_en = &{~u6j_g2b_n, ~as_n};
-
-    // [LS138] @ 6J
-    vzure     = !(u6j_en && cpu_addr[15:13] == 3'b000); // Y0
-    vramcs1   = !(u6j_en && cpu_addr[15:13] == 3'b001); // Y1
-    vramcs2   = !(u6j_en && cpu_addr[15:13] == 3'b010); // Y2
-    objram    = !(u6j_en && cpu_addr[15:13] == 3'b011); // Y3
-    color_ram = !(u6j_en && cpu_addr[15:13] == 3'b101); // Y5
-    u13g_g2a_n = !(u6j_en && cpu_addr[15:13] == 3'b110); // Y6
-    u11e_sel_n = !(u6j_en && cpu_addr[15:13] == 3'b111); // Y7
-
-    // [LS32] @ 11E
-    u11k_g_n = ~&{~lds_n, ~u11e_sel_n};
-    u13j_g_n = ~&{~uds_n, ~u11e_sel_n};
-
-    u13g_en = &{~u13g_g2a_n, ~lds_n};
-
-    // [LS138] @ 13G
-    data_n        = !(u13g_en && cpu_addr[12:10] == 3'b000); // Y0
-    dip_sel_n     = !(u13g_en && cpu_addr[12:10] == 3'b001); // Y1
-    afe_n         = !(u13g_en && cpu_addr[12:10] == 3'b010); // Y2
-    input_mux_g_n = !(u13g_en && cpu_addr[12:10] == 3'b011); // Y3
-
-    // [LS32] @ 4J, [LS04] @ 12G
-    dip1_g_n = ~&{~dip_sel_n, ~cpu_addr[1]};
-    dip2_g_n = ~&{~dip_sel_n, cpu_addr[1]}; // labelled DIP3 on PCB; connected to DIP2
-end
+assign prog_cs_n    = ~( dec_en & ( cpu_addr[20:17] == 4'b0000 ) );
+assign data_cs_n    = ~( dec_en & ( cpu_addr[20:18] == 3'b001  ) );
+assign workram_cs_n = ~( dec_en & ( cpu_addr[20:16] == 5'b01000 ) );
+assign palram_cs_n  = ~( dec_en & ( cpu_addr[20:16] == 5'b01001 ) );
+assign syscfg_cs    =  ( dec_en & ( cpu_addr[20:16] == 5'b01010 ) );
+assign io0_cs       =  ( dec_en & ( cpu_addr[20:16] == 5'b01100 ) & ~cpu_addr[13] );
+assign io1_cs       =  ( dec_en & ( cpu_addr[20:16] == 5'b01100 ) &  cpu_addr[13] );
+assign vramcs1      = ~( dec_en & ( cpu_addr[20:16] == 5'b10000 ) & ~cpu_addr[13] );
+assign vramcs2      = ~( dec_en & ( cpu_addr[20:16] == 5'b10000 ) &  cpu_addr[13] );
+assign chara        = ~( dec_en & ( cpu_addr[20:16] == 5'b10010 ) );
+assign objram       = ~( dec_en & ( cpu_addr[20:16] == 5'b11000 ) );
+assign vzure        = ~( dec_en & ( cpu_addr[20:16] == 5'b11001 ) );
 
 endmodule

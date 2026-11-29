@@ -40,7 +40,7 @@ wire [  7:0] wav1_vol_data, wav2_vol_data;
 wire [ 7:0] wav1_addr, wav1_vol_addr, wav2_addr, wav2_vol_addr;
 wire [ 7:0] prog_addr_wave1, prog_addr_wave2;
 wire        prom_a01_we, prom_a02_we;
-wire [17:1] req_main_addr;
+wire [18:1] req_main_addr;
 wire        req_main_cs;
 
 wire        hflip, vflip;
@@ -49,9 +49,10 @@ wire        chacs_n, objram_n, vcs2, vcs1, vzcs;
 wire        h1_n, h2, v256, vblank;
 
 wire [15:1] video_addr;
-wire [ 7:0] sound_db;
+wire [ 7:0] sndcode;
+wire        sndint;
 wire [15:0] video_din, video_dout;
-wire        lds_n, uds_n, rw_n, sound_on_n, data_n;
+wire        lds_n, uds_n, rw_n;
 
 wire [ 4:0] red5, green5, blue5;
 wire        preLHBL, preLVBL;
@@ -157,6 +158,23 @@ jtframe_prom #( .AW(8),
 );
 
 // ---------------------------------------------------------------------------
+// Player/system inputs, assembled as active-high bytes in the MAME layout
+// (INPUT_PORTS(salamand) in doc/nemesis.cpp). jtframe joystick bits:
+// [0]=right, [1]=left, [2]=down, [3]=up, [4]=Shot, [5]=Missile (fixed
+// layout; the MiSTer core's DIPSW3 button-layout switch is dropped).
+// IN0 bits 5-7 are the SW3 DIP switches (flip screen, unused, test),
+// parked at their inactive (high) defaults; IN1 bit 7 is the cabinet
+// DIP, parked low (upright).
+// ---------------------------------------------------------------------------
+
+wire [7:0] in0, in1, in2;
+wire       coin1 = dipsw[10] ? ( coin[0] | coin[1] ) : coin[0]; // DIPSW2[2]: one coin slot
+
+assign in0 = { 3'b111, cab_1p[1], cab_1p[0], service, coin[1], coin1 };
+assign in1 = { 2'b00, joystick1[5], joystick1[4], joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
+assign in2 = { 2'b00, joystick2[5], joystick2[4], joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
+
+// ---------------------------------------------------------------------------
 // Main board
 // ---------------------------------------------------------------------------
 
@@ -193,9 +211,8 @@ jtsala_main u_main(
 	.ioctl_din           ( ioctl_din        ),
 	`endif
 
-	.sound_on_n          ( sound_on_n       ),
-	.data_n              ( data_n           ),
-	.sound_db            ( sound_db         ),
+	.sndcode             ( sndcode          ),
+	.sndint              ( sndint           ),
 
 	.video_addr          ( video_addr       ),
 	.video_din           ( video_dout       ),
@@ -210,12 +227,10 @@ jtsala_main u_main(
 	.green               ( green5           ),
 	.blue                ( blue5            ),
 
-	.joystick1           ( joystick1        ),
-	.joystick2           ( joystick2        ),
-	.coin                ( coin[1:0]        ),
-	.cab_1p              ( cab_1p[1:0]      ),
+	.in0                 ( in0              ),
+	.in1                 ( in1              ),
+	.in2                 ( in2              ),
 	.dipsw               ( dipsw[23:0]      ),
-	.service             ( service          ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
 	.st_dout             ( st_main          )
@@ -321,6 +336,12 @@ jtsala_gx400a_video u_video(
 
 // ---------------------------------------------------------------------------
 // The sound board exposes native unsigned sources to JTFRAME's audio mixer.
+//
+// STUB (CPU stage): this is still the Nemesis sound board, parked with its
+// main-side inputs inactive (sound held off). The sound stage replaces it
+// with the Salamander board (Z80 + YM2151 + K007232 + VLM5030), whose
+// main-side interface is the level pair sndcode[7:0] / sndint driven by
+// u_main above -- see the contract note in jtsala_main.v.
 // ---------------------------------------------------------------------------
 
 jtsala_sound u_sound(
@@ -331,9 +352,9 @@ jtsala_sound u_sound(
 	.audio_div_cen    ( audio_div_cen     ),
 
 	.rst              ( rst               ),
-	.main_db          ( sound_db          ),
-	.data_n           ( data_n            ),
-	.sound_on_n       ( sound_on_n        ),
+	.main_db          ( 8'd0              ),
+	.data_n           ( 1'b1              ),
+	.sound_on_n       ( 1'b1              ),
 
 	.z80_cs           ( audio_cs          ),
 	.z80_addr         ( audio_addr        ),
