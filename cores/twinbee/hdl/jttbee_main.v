@@ -624,7 +624,7 @@ always @( posedge clk ) if( pxl_cen ) begin
 	blue  <= pal_video_dout[14:10];
 end
 
-jttbee_u11k_mmr u11k_mmr(
+jttwinbee_u11k_mmr u11k_mmr(
 	.rst        ( rst             ),
 	.clk        ( clk             ),
 	.cs         ( u11k_mmr_cs       ),
@@ -646,7 +646,7 @@ jttbee_u11k_mmr u11k_mmr(
 	.st_dout    (                   )
 );
 
-jttbee_u13j_mmr #(.SEEK(8)) u13j_mmr(
+jttwinbee_u13j_mmr #(.SEEK(8)) u13j_mmr(
 	.rst        ( rst             ),
 	.clk        ( clk             ),
 	.cs         ( u13j_mmr_cs       ),
