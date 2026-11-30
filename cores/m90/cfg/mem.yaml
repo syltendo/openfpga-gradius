@@ -14,3 +14,8 @@ sdram:
           addr_width: 20
           data_width: 64
           cache_size: 1kB
+    - buses:
+        - name: smp         # sample ROM, 64-bit reads, 128 kB (was BRAM on MiSTer; moved to SDRAM to fit)
+          addr_width: 17
+          data_width: 64
+          cache_size: 1kB

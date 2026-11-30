@@ -75,6 +75,10 @@ module m90 (
     input [19:0] bram_addr,
     input [4:0] bram_cs,
 
+    // Sample ROM served from SDRAM by the top (see sound.sv)
+    output [16:0] sample_addr_o,
+    input [7:0] sample_data_i,
+
     input ioctl_download,
     input [15:0] ioctl_index,
 	input ioctl_wr,
@@ -411,7 +415,8 @@ sound sound(
     .bram_data(bram_data),
     .bram_wr(bram_wr),
     .bram_z80_cs(bram_cs[1]),
-    .bram_sample_cs(bram_cs[2]),
+    .sample_addr_o(sample_addr_o),
+    .sample_data_i(sample_data_i),
 
     .sound_out(sound_sample)
 );

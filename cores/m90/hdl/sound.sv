@@ -59,7 +59,11 @@ module sound (
     input [7:0] bram_data,
     input [19:0] bram_addr,
     input bram_z80_cs,
-    input bram_sample_cs
+
+    // Sample ROM lives in SDRAM on the Pocket (128 kB of BRAM does
+    // not fit); the game top serves the byte at sample_addr_o
+    output [16:0] sample_addr_o,
+    input [7:0] sample_data_i
 );
 
 
@@ -87,16 +91,10 @@ singleport_ram #(.widthad(16), .width(8), .name("SND")) sound_ram_rom(
 );
 
 reg [17:0] sample_addr;
-wire [7:0] sample_data;
+wire [7:0] sample_data = sample_data_i;
 reg sample_play = 0;
 
-singleport_ram #(.widthad(17), .width(8), .name("SAM")) sample_rom(
-    .clock(clk),
-    .address(bram_sample_cs ? bram_addr[16:0] : sample_addr[16:0]),
-    .q(sample_data),
-    .wren((bram_sample_cs & bram_wr)),
-    .data(bram_data)
-);
+assign sample_addr_o = sample_addr[16:0];
 
 wire [7:0] ym_dout;
 
@@ -186,12 +184,12 @@ always @(posedge clk) begin
         sample_play <= 0;
     end else if (~paused) begin
 
-        // NMI frequency is 7812.5Khz
+        // NMI frequency is 7812.5 Hz
         // On original hardware this is derived from the 32Mhz CPU clock, divided by 4096
         // 4Mhz signal is divided by the 74LS161 counters IC71 and IC72
-        // Here since we have a 40Mhz sys_clk, we divide by 5120
+        // Here clk is 48 MHz (Pocket), so divide by 6144
         nmi_counter <= nmi_counter + 14'd1;
-        if (nmi_counter == 14'd5119) begin
+        if (nmi_counter == 14'd6143) begin
             if (m99) begin
                 if (sample_data == 8'd0 || ~sample_play) begin
                     sample_play <= 0;

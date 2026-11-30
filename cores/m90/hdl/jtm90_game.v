@@ -10,7 +10,8 @@
      0x000008  CPU ROM    (SDRAM bank 0, up to 512 kB)
      0x080008  GFX ROM    (SDRAM bank 1, 1 MB)
      0x180008  sound CPU  (core BRAM, 64 kB)   -> bram_cs bit 1
-     0x190008  samples    (core BRAM, 128 kB)  -> bram_cs bit 2
+     0x190008  samples    (SDRAM bank 2, 128 kB; moved out of BRAM
+                          to fit the Pocket's M10K budget)
      0x1B0008  CPU key    (core BRAM, 256 B)   -> bram_cs bit 0
      0x1B0108  board cfg  (1 byte, latched below)
    The SDRAM regions keep the core's own logical addressing; the
@@ -61,14 +62,11 @@ assign debug_view = 8'd0;
 // BRAM download adapter: routes prog writes in the BRAM ranges to
 // the core's bram port, exactly like the MiSTer top's rom_loader.
 wire        in_sndcpu = prog_addr >= SNDCPU_BASE && prog_addr < SAMPLE_BASE;
-wire        in_sample = prog_addr >= SAMPLE_BASE && prog_addr < CRYPT_BASE;
 wire        in_crypt  = prog_addr >= CRYPT_BASE  && prog_addr < CFG_ADDR;
-wire        bram_wr   = prog_we && (in_sndcpu || in_sample || in_crypt);
+wire        bram_wr   = prog_we && (in_sndcpu || in_crypt);
 wire [19:0] bram_addr = in_sndcpu ? prog_addr - SNDCPU_BASE :
-                        in_sample ? prog_addr - SAMPLE_BASE :
                                     prog_addr - CRYPT_BASE;
 wire [ 4:0] bram_cs   = in_sndcpu ? 5'b00010 :
-                        in_sample ? 5'b00100 :
                         in_crypt  ? 5'b00001 : 5'b00000;
 
 jtm90_sdr_adapt #(.AW(16)) u_cpu_adapt (
@@ -99,6 +97,40 @@ jtm90_sdr_adapt #(.AW(17)) u_gfx_adapt (
     .bus_addr  ( gfx_addr  ),
     .bus_data  ( gfx_data  ),
     .bus_ok    ( gfx_ok    )
+);
+
+// Sample ROM: byte-wide reader over the third SDRAM bank
+wire [16:0] sample_addr_w;
+wire [ 7:0] sample_data_w;
+wire [24:0] smp_sdr_addr;
+wire [63:0] smp_sdr_dout;
+wire        smp_sdr_req, smp_sdr_rdy;
+
+jtm90_sdr_adapt #(.AW(14)) u_smp_adapt (
+    .clk       ( clk       ),
+    .rst       ( rst       ),
+    .sdr_addr  ( smp_sdr_addr ),
+    .sdr_dout  ( smp_sdr_dout ),
+    .sdr_req   ( smp_sdr_req  ),
+    .sdr_rdy   ( smp_sdr_rdy  ),
+    .sdr_64bit ( 1'b1      ),
+    .base      ( 25'h000000 ),
+    .bus_cs    ( smp_cs    ),
+    .bus_addr  ( smp_addr  ),
+    .bus_data  ( smp_data  ),
+    .bus_ok    ( smp_ok    )
+);
+
+jtm90_smp_reader u_smp_reader (
+    .clk       ( clk       ),
+    .rst       ( rst       ),
+    .addr      ( sample_addr_w ),
+    .data      ( sample_data_w ),
+    .sdr_addr  ( smp_sdr_addr ),
+    .sdr_data  ( smp_sdr_dout ),
+    .sdr_req   ( smp_sdr_req  ),
+    .sdr_rdy   ( smp_sdr_rdy  ),
+    .sdr_64bit (             )
 );
 
 m90 u_m90 (
@@ -144,6 +176,8 @@ m90 u_m90 (
     .bram_data      ( prog_data     ),
     .bram_addr      ( bram_addr     ),
     .bram_cs        ( bram_cs       ),
+    .sample_addr_o  ( sample_addr_w ),
+    .sample_data_i  ( sample_data_w ),
     .ioctl_download ( 1'b0          ),
     .ioctl_index    ( 16'd0         ),
     .ioctl_wr       ( 1'b0          ),
