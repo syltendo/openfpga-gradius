@@ -1,98 +1,46 @@
-# JTCORES FPGA Arcade Hardware by Jose Tejada (@topapate)
+# Gradius Pocket
 
-You can show your appreciation through
-* [Patreon](https://patreon.com/jotego)
-* [Paypal](https://paypal.me/topapate)
-* [Github](https://github.com/sponsors/jotego)
+The original Gradius (Nemesis, Konami GX400, 1985) for the Analogue Pocket.
 
-Yes, you always wanted to have an arcade board at home. First you couldn't get it because your parents somehow did not understand you. Then you grow up and your wife doesn't understand you either. Don't worry, JT cores are here to the rescue.
+Ports of Gradius II and III already exist on the Pocket, but the original was missing. This repo fills that gap: a Pocket build of the jtframe Nemesis core by Andrea Bogazzi and the GX400-Friends, which upstream had only ever released for MiSTer.
 
-I hope you will have as much fun with this project as I had while working on it!
+**Status: beta.** It runs on my Pocket. It has not been tested over a full playthrough, so I can't guarantee everything works perfectly. Feedback is welcome.
 
-## Wanna play?
+## Download
 
-You can find the list of supported games in [jtbin/game_list](https://github.com/jotego/jtbin/blob/master/game_list.md). That list is actually an output of the source code of this repository and gets updated every release. There are 1250+ supported titles at the moment ( September 2026 ).
+Grab the latest zip from the [Releases](https://github.com/syltendo/openfpga-gradius/releases) page — or find the core in the openFPGA Library and your updater (pupdate, Pocket Sync) under the name "Gradius".
 
-The compiled versions for some FPGA platforms are in [JTBIN](https://github.com/jotego/jtbin). Most cores are released early for [patrons](https://patreon.com/jotego) so check it out too. [JTFRAME](modules/jtframe/README.md) supports more FPGA platforms than the ones publised in JTBIN. You are welcome to compile the cores for the other platforms. Distribution of the core binary files together with copyrighted ROM files is not permitted.
+## Install
 
-# Compilation - JTFRAME
+1. Unzip at the root of your Pocket SD card.
+2. Build your ROMs from your own MAME set with the mra tool (the .mra files are in `Assets/gradius/common`): `nemesis.rom` — and `nemesisuk.rom` if you want the UK version.
+3. Place the .rom files in `Assets/gradius/common`.
 
-Refer to [JTFRAME](modules/jtframe/README.md) for compilation instructions and general information about how the cores are organized.
+No ROMs are included in this repo.
 
-## Private Support Files
+## Controls
 
-Set the `JOTEGO` environment variable to the directory used for private JTCORES support files, including core-regression and scene-regression data used by privately run GitHub Actions. Scene data is stored below `$JOTEGO/scenes/<core-name>/<set-name>`.
+| Pocket button | Game |
+|---|---|
+| A | Fire |
+| B | Bomb |
+| Y | Power-up |
+| X | Fire + Bomb combo |
 
-When `jtsim -s <scene>` is run from a core verification folder such as `cores/rastan/ver/rbisland`, it requires `JOTEGO` and creates `scenes` as a symbolic link to `$JOTEGO/scenes/rastan/rbisland`. Define `JOTEGO` before running scene simulations.
+## Core settings
 
-Master branch health:
-[![Compile all MiSTer cores](https://github.com/jotego/jtcores/actions/workflows/compile_mister.yaml/badge.svg)](https://github.com/jotego/jtcores/actions/workflows/compile_mister.yaml)
-[![Verilator linter](https://github.com/jotego/jtcores/actions/workflows/linter.yaml/badge.svg)](https://github.com/jotego/jtcores/actions/workflows/linter.yaml)
-[![Unit tests](https://github.com/jotego/jtcores/actions/workflows/simunit.yaml/badge.svg)](https://github.com/jotego/jtcores/actions/workflows/simunit.yaml)
+- **Turbo Fire + Bomb** — optional autofire (~12 Hz) for Fire, Bomb and the X combo. Off by default.
+- Coin A / Coin B, Lives, Cabinet, Bonus Life, Difficulty, Demo Sounds, Flip Screen, Upright Controls, Service Mode — the arcade DIP switches.
 
-# Schematics
+Changing a setting restarts the game, like flipping a DIP switch on the real board.
 
-Some core have KiCAD schematics for the arcade PCB. This is part of the core research effort and it is important on its own. The schematics folders are called *sch* and can be found in some core folders.
+## Credits
 
-All schematics use the same set of symbol components from [JTKICAD](modules/jtkicad/README.md)
+The core itself is NOT mine:
+- Jotego — the jtframe framework and jtcores, which this is a fork of.
+- Andrea Bogazzi — the nemsis core integration.
+- GX400-Friends (LMN-san, OScherler, Raki) — the original GX400 core.
 
-## Troubleshooting
+## About
 
-* If you have in-game problems, please read the text file specific to that core. Sometimes it's just that the games has more buttons than you think
-* Continue the game: some early arcade games require you to hold the fire button while pressing 1P to continue
-
-## Keyboard
-
-For MiST and MiSTer: games can be controlled with both game pads and keyboard. The keyboard follows the same layout as MAME's default.
-
-    F2      Service mode
-    F3      Game reset
-    T       Tilt
-    P       Pause (in some games, you can disable the credits screen by pressing 1P)
-    1,2,3,4 1P..4O start buttons
-    5,6     Left and right coin inputs
-    9       Service
-
-    cursors 1P direction
-    CTRL    1P button 1
-    ALT     1P button 2
-    space   1P button 3
-
-    R,F,G,D 2P direction
-    Q,S,A   2P buttons 3,2 and 1
-
-# Credits
-
-Jose Tejada Gomez. Twitter @topapate
-The project is hosted in http://www.github.com/jotego/jtcores
-License: GPL3, you are obligued to publish your code if you use mine
-
-
-Thank you all!
-```
-+--------------------------------------------------------------------------------+
-|oooooooooooooooooooooooooooooooooo+++++++++++ooooooooooooooooooooooooooooooooooo|
-|ooooooooooooooooooooooooooooooooo+. .    . .+ooooooooooooooooooooooooooooooooooo|
-|ooooooooooooooooooooooooooooooooo~         :o++ooooooooooooooooooooooooooooooooo|
-|oooooooooooooooooooooooooooo+ooo+.        .++.:oo+oo+oooooo+o+oo+oooooo++ooooooo|
-|ooooooooooooooooooooooooo+.......          .. .............................:oooo|
-|oooooooooooooooooooooooo+.                                                .+o+oo|
-|oooooooooooooooooooooooo:                                                 :o:.+o|
-|ooooooooooooooooooooooo+.                                                .++.:oo|
-|ooooooooooooooooooooooo:.....           ...........          ....... ....:o~.+oo|
-|oooooooooooooooooooooooo+++++~         ~+++:++:++++.         ++++++++++++++.+ooo|
-|oooooooooooooooooooooooooo+:~         .++.~:::::::.         .o+.~:::::::::::+ooo|
-|oooooooooooooooooooooooooooo:         :o~.+oooooo+.         ++.~oooooooooooooooo|
-|ooo~........~oooooooooooooo+.        .++.:ooooooo+         ~o:.+oooooooooooooooo|
-|oo:         ~o++ooooooooooo.         +o~.ooooooo+.        .++.~ooooooooooooooooo|
-|oo.         :+.:ooooooooo+.         ~o+.+ooooooo:         ~o:.+ooooooooooooooooo|
-|oo.         ...~:::::::..          .++.~ooooooo+.        .o+.:oooooooooooooooooo|
-|oo~                               ~o+..+ooooooo~         +o~.+oooooooooooooooooo|
-|oo+.                           .~+o+..+ooooooo+.        .o+.+ooooooooooooooooooo|
-|oooo~.                       .:+o+..:+oooooooo.         +o..oooooooooooooooooooo|
-|ooooo+:...              ..~:+++:..:+ooooooooo+         .o+.+oooooooooooooooooooo|
-|ooooooo+++::::::::::++++++++~~.~++ooooooooooo+:+:::::+:++.~ooooooooooooooooooooo|
-|ooooooooo+++:::::::::~:~~~~:++oooooooooooooooooo+::::~::~.+ooooooooooooooooooooo|
-|oooooooooooooo+o+oo++++o+ooooooooooooooooooooooo+o+++o++o+oooooooooooooooooooooo|
-+--------------------------------------------------------------------------------+
-```
+I'm not a developer. The technical work (fork changes, builds, packaging) was done by an AI assistant (Muse) under my direction. More detail in [POCKET_BUILD_NOTES.md](POCKET_BUILD_NOTES.md).
