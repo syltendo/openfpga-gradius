@@ -26,8 +26,8 @@ module jtquarth_main(
     input       [ 1:0]  cab_1p,
     input       [ 1:0]  coin,
     input               service,
-    input       [ 4:0]  joystick1,
-    input       [ 4:0]  joystick2,
+    input       [ 6:0]  joystick1,
+    input       [ 6:0]  joystick2,
     input       [23:0]  dipsw,
 
     // From video
@@ -100,13 +100,17 @@ assign dtack = (~rom_cs | rom_ok) & tilesys_rom_dtack & (~obj_wait | obj_ok);
 
 // ------------------------------------------------------------------ inputs
 // MAME's ports, active low (decoryah's in_p1/in_p2/dsw3 composition).
-// jtframe joystick bits: 0 right, 1 left, 2 down, 3 up, 4 button 1;
-// already active low. Starts/coins/service are active high.
+// jtframe joystick bits: 0 right, 1 left, 2 down, 3 up, 4/5/6 the
+// buttons; already active low. Starts/coins/service are active high.
+// One Shoot line on the board: any of the three button bits fires it
+// (active-low AND), and it feeds all three of MAME's button bits.
+wire shoot1 = joystick1[4] & joystick1[5] & joystick1[6];
+wire shoot2 = joystick2[4] & joystick2[5] & joystick2[6];
 wire [7:0] in_p1 = { ~cab_1p[0],
-                     joystick1[4], joystick1[4], joystick1[4],
+                     shoot1, shoot1, shoot1,
                      joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
 wire [7:0] in_p2 = { ~cab_1p[1],
-                     joystick2[4], joystick2[4], joystick2[4],
+                     shoot2, shoot2, shoot2,
                      joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
 wire [7:0] dsw1  = dipsw[ 7: 0];
 wire [7:0] dsw2  = dipsw[15: 8];

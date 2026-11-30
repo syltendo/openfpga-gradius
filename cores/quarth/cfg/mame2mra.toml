@@ -8,11 +8,13 @@ mustbe.machines=[ "blockhl" ]
 main=[ "blockhl" ]
 
 [buttons]
-# One button per player. Map string "B": with jtframe's Pocket button
-# numbering this lands Shoot on the physical A button, as on the
+# MAME declares 3 buttons per player, but the board wires a single
+# Shoot line (decoryah ties all three port bits to it, and so does
+# the main module). Map string: with jtframe's Pocket button
+# numbering, button 1 lands on the physical A button, as on the
 # Gradius core (nibble 1 -> physical A).
 names=[
-    { names="Shoot", map="B" },
+    { names="Shoot,Shoot,Shoot", map="BAX" },
 ]
 
 [ROM]
@@ -21,7 +23,7 @@ regions=[
     { name="audiocpu", start="JTFRAME_BA1_START" },
     { name="k052109",  start="JTFRAME_BA2_START", width=32 },
     { name="k051960",  start="JTFRAME_BA3_START", width=32, reverse=true },
-    { name="proms",    skip=true },
+    { name="priority", skip=true },
 ]
 
 order=["maincpu", "audiocpu", "k052109", "k051960"]
