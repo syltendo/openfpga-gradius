@@ -274114,4 +274114,1689 @@
 		</port>
 		<driver status="good" emulation="good" savestate="supported"/>
 	</machine>
+	<machine name="atompunk" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Atomic Punk (US)</description>
+		<year>1991</year>
+		<manufacturer>Irem America (licensed from Hudson Soft)</manufacturer>
+		<rom name="bbm-cp0d.ic65" size="131072" crc="860c0479" sha1="7556d62955d0d7a7100fbd9d9cb7356b96a4df78" region="maincpu" offset="1"/>
+		<rom name="bbm-cp1d.ic62" size="131072" crc="be57bf74" sha1="cd3f887f7ec8a5721551477ec2d4a7336f422c6f" region="maincpu" offset="0"/>
+		<rom name="bbm-sp.ic23" merge="bbm-sp.ic23" size="65536" crc="251090cd" sha1="9245072c1afbfa3e4a1d1549942765d58bd78ed3" region="soundcpu" offset="0"/>
+		<rom name="bbm-c0.ic66" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="bbm-c1.ic67" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="bbm-c2.ic68" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="bbm-c3.ic69" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<rom name="bbm-v0.20" merge="bbm-v0.ic20" size="131072" crc="0fa803fe" sha1="d2ac1e624de38bed385442ceae09a76f203fa084" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Off" value="16" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="bbmanw" sourcefile="irem/m90.cpp">
+		<description>Bomber Man World / New Dyna Blaster - Global Quest</description>
+		<year>1992</year>
+		<manufacturer>Irem</manufacturer>
+		<rom name="bbm2-h0-b.ic77" size="262144" crc="567d3709" sha1="1447fc68798589a8757ee2d133d053b80f052113" region="maincpu" offset="1"/>
+		<rom name="bbm2-l0-b.ic79" size="262144" crc="e762c22b" sha1="b389a65adf1348e6529a992d9b68178d7503238e" region="maincpu" offset="0"/>
+		<rom name="bbm2-sp.ic33" size="65536" crc="6bc1689e" sha1="099c275632965e19eb6131863f69d2afa9916e90" region="soundcpu" offset="0"/>
+		<rom name="bbm2-c0.ic81" size="262144" crc="e7ce058a" sha1="f2336718ecbce4771f27abcdc4d28fe91c702a9e" region="gfx1" offset="0"/>
+		<rom name="bbm2-c1.ic82" size="262144" crc="636a78a9" sha1="98562ea056e5bd36c1a094ae6f267367236d166f" region="gfx1" offset="80000"/>
+		<rom name="bbm2-c2.ic83" size="262144" crc="9ac2142f" sha1="744fe1acae2fcba0051c303b644081546b4aed9e" region="gfx1" offset="100000"/>
+		<rom name="bbm2-c3.ic84" size="262144" crc="47af1750" sha1="dce176a6ca95852208b6eba7fb88a0d96467c34b" region="gfx1" offset="180000"/>
+		<rom name="bbm2-v0.ic30" size="131072" crc="4ad889ed" sha1="b685892a2348f17f89c6d6ce91216f6cf1e33751" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Bomber Man World" value="16" default="yes"/>
+			<dipvalue name="New Dyna Blaster Global Quest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player" value="1024"/>
+			<dipvalue name="4 Player Separate Coins" value="1536" default="yes"/>
+			<dipvalue name="4 Player Shared Coins" value="512"/>
+			<dipvalue name="4 Player 1&amp;2 3&amp;4 Share Coins" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="bbmanwj" sourcefile="irem/m90.cpp" cloneof="bbmanw" romof="bbmanw">
+		<description>Bomber Man World (Japan)</description>
+		<year>1992</year>
+		<manufacturer>Irem</manufacturer>
+		<rom name="bbm2-h0.ic77" size="262144" crc="e1407b91" sha1="6c94afc6b1d2a469295890ee5dd9d9d5a02ae5c4" region="maincpu" offset="1"/>
+		<rom name="bbm2-l0.ic79" size="262144" crc="20873b49" sha1="30ae595f7961cd56f2506608ae76973b2d0e73ca" region="maincpu" offset="0"/>
+		<rom name="bbm2-sp-a.ic33" size="65536" crc="a4b0a66e" sha1="834c809089c7ad424796f3fd0cc6747601af9fb6" region="soundcpu" offset="0"/>
+		<rom name="bbm2-c0.ic81" merge="bbm2-c0.ic81" size="262144" crc="e7ce058a" sha1="f2336718ecbce4771f27abcdc4d28fe91c702a9e" region="gfx1" offset="0"/>
+		<rom name="bbm2-c1.ic82" merge="bbm2-c1.ic82" size="262144" crc="636a78a9" sha1="98562ea056e5bd36c1a094ae6f267367236d166f" region="gfx1" offset="80000"/>
+		<rom name="bbm2-c2.ic83" merge="bbm2-c2.ic83" size="262144" crc="9ac2142f" sha1="744fe1acae2fcba0051c303b644081546b4aed9e" region="gfx1" offset="100000"/>
+		<rom name="bbm2-c3.ic84" merge="bbm2-c3.ic84" size="262144" crc="47af1750" sha1="dce176a6ca95852208b6eba7fb88a0d96467c34b" region="gfx1" offset="180000"/>
+		<rom name="bbm2-v0-b.ic30" size="131072" crc="0ae655ff" sha1="78752182662fd8f5b55bbbc2787c9f2b04096ea1" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easiest" value="0"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Off" value="16" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player" value="1536"/>
+			<dipvalue name="4 Player Separate Coins" value="512" default="yes"/>
+			<dipvalue name="4 Player Shared Coins" value="1024"/>
+			<dipvalue name="4 Player 1&amp;2 3&amp;4 Share Coins" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="bbmanwja" sourcefile="irem/m90.cpp" cloneof="bbmanw" romof="bbmanw">
+		<description>Bomber Man World (Japan, revised sound hardware)</description>
+		<year>1992</year>
+		<manufacturer>Irem</manufacturer>
+		<rom name="bbm2-h0.ic77" size="262144" crc="e1407b91" sha1="6c94afc6b1d2a469295890ee5dd9d9d5a02ae5c4" region="maincpu" offset="1"/>
+		<rom name="bbm2-l0.ic79" size="262144" crc="20873b49" sha1="30ae595f7961cd56f2506608ae76973b2d0e73ca" region="maincpu" offset="0"/>
+		<rom name="bbm2-sp-b.ic33" size="65536" crc="b8d8108c" sha1="ef4fb46d843819c273db2083754eb312f5abd44e" region="soundcpu" offset="0"/>
+		<rom name="bbm2-c0.ic81" merge="bbm2-c0.ic81" size="262144" crc="e7ce058a" sha1="f2336718ecbce4771f27abcdc4d28fe91c702a9e" region="gfx1" offset="0"/>
+		<rom name="bbm2-c1.ic82" merge="bbm2-c1.ic82" size="262144" crc="636a78a9" sha1="98562ea056e5bd36c1a094ae6f267367236d166f" region="gfx1" offset="80000"/>
+		<rom name="bbm2-c2.ic83" merge="bbm2-c2.ic83" size="262144" crc="9ac2142f" sha1="744fe1acae2fcba0051c303b644081546b4aed9e" region="gfx1" offset="100000"/>
+		<rom name="bbm2-c3.ic84" merge="bbm2-c3.ic84" size="262144" crc="47af1750" sha1="dce176a6ca95852208b6eba7fb88a0d96467c34b" region="gfx1" offset="180000"/>
+		<rom name="bbm2-v0-b.ic30" size="131072" crc="0ae655ff" sha1="78752182662fd8f5b55bbbc2787c9f2b04096ea1" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easiest" value="0"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Off" value="16" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player" value="1536"/>
+			<dipvalue name="4 Player Separate Coins" value="512" default="yes"/>
+			<dipvalue name="4 Player Shared Coins" value="1024"/>
+			<dipvalue name="4 Player 1&amp;2 3&amp;4 Share Coins" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="bomblord" sourcefile="irem/m90.cpp" cloneof="bbmanw" romof="bbmanw">
+		<description>Bomber Lord (bootleg)</description>
+		<year>1992</year>
+		<manufacturer>bootleg</manufacturer>
+		<rom name="27c020_3.u6" size="262144" crc="65d5c54a" sha1="f794a193d5927b5fb838ab2351c176d8cbd37236" region="maincpu" offset="1"/>
+		<rom name="27c020_4.u5" size="262144" crc="cfe65f81" sha1="8dae94abc67bc53f1c8dbe13243dc08a62fd5d22" region="maincpu" offset="0"/>
+		<rom name="27c512_1.u100" merge="bbm2-sp.ic33" size="65536" crc="6bc1689e" sha1="099c275632965e19eb6131863f69d2afa9916e90" region="soundcpu" offset="0"/>
+		<rom name="27c020_5.u69" size="262144" crc="3ded3278" sha1="2fec2f10d875e44d966b6f652e3b09308db9b343" region="gfx1" offset="0"/>
+		<rom name="27c020_6.u70" size="262144" crc="1c489632" sha1="f4412b138e4933c8d152ec51d05baa02abc7fc00" region="gfx1" offset="80000"/>
+		<rom name="27c020_7.u71" size="262144" crc="cc2b6237" sha1="8450edac25817afdc393e2e6960fec4da382d2c9" region="gfx1" offset="100000"/>
+		<rom name="27c020_8.u72" size="262144" crc="6a423b24" sha1="d30dac90a7dc2a616714eae7450ae0edef566c31" region="gfx1" offset="180000"/>
+		<rom name="27c010_2.u104" size="131072" crc="37d356bd" sha1="15f187954f94e2b1a4757e4a27ab7be9598972ff" region="m72" offset="0"/>
+		<rom name="palce16v8h.u45" size="279" status="nodump" region="plds" offset="0"/>
+		<rom name="palce16v8h.u119" size="279" status="nodump" region="plds" offset="200"/>
+		<rom name="palce22v10h.u105" size="733" status="nodump" region="plds" offset="400"/>
+		<device_ref name="v30"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V30" clock="8000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Bomber Man World" value="16" default="yes"/>
+			<dipvalue name="New Dyna Blaster Global Quest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player" value="1024"/>
+			<dipvalue name="4 Player Separate Coins" value="1536" default="yes"/>
+			<dipvalue name="4 Player Shared Coins" value="512"/>
+			<dipvalue name="4 Player 1&amp;2 3&amp;4 Share Coins" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="bombrman" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Bomber Man (Japan)</description>
+		<year>1991</year>
+		<manufacturer>Irem (licensed from Hudson Soft)</manufacturer>
+		<rom name="bbm-p1.ic62" size="131072" crc="982bd166" sha1="ed67393ec319127616bff5fa3b7f84e8ac8e1d93" region="maincpu" offset="1"/>
+		<rom name="bbm-p0.ic65" size="131072" crc="0a20afcc" sha1="a42b7458938300b0c84c820c1ea627aed9080f1b" region="maincpu" offset="0"/>
+		<rom name="bbm-sp.ic23" merge="bbm-sp.ic23" size="65536" crc="251090cd" sha1="9245072c1afbfa3e4a1d1549942765d58bd78ed3" region="soundcpu" offset="0"/>
+		<rom name="bbm-c0.ic66" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="bbm-c1.ic67" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="bbm-c2.ic68" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="bbm-c3.ic69" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<rom name="bbm-v0.ic20" merge="bbm-v0.ic20" size="131072" crc="0fa803fe" sha1="d2ac1e624de38bed385442ceae09a76f203fa084" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="2" coins="2" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Off" value="16" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="512">
+			<diplocation name="SW2" number="2"/>
+			<dipvalue name="Off" value="512" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="1024">
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="Off" value="1024" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="dynablst" sourcefile="irem/m90.cpp">
+		<description>Dynablaster / Bomber Man</description>
+		<year>1991</year>
+		<manufacturer>Irem (licensed from Hudson Soft)</manufacturer>
+		<rom name="bbm-cp1e.ic62" size="131072" crc="27667681" sha1="7d5f762026ea01817a65ea13b4b5793640e3e8fd" region="maincpu" offset="1"/>
+		<rom name="bbm-cp0e.ic65" size="131072" crc="95db7a67" sha1="1a224d73615a60530cbcc54fdbb526e8d5a6c555" region="maincpu" offset="0"/>
+		<rom name="bbm-sp.ic23" size="65536" crc="251090cd" sha1="9245072c1afbfa3e4a1d1549942765d58bd78ed3" region="soundcpu" offset="0"/>
+		<rom name="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<rom name="bbm-v0.ic20" size="131072" crc="0fa803fe" sha1="d2ac1e624de38bed385442ceae09a76f203fa084" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Dynablaster" value="16" default="yes"/>
+			<dipvalue name="Bomber Man" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="dynablstb" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Dynablaster / Bomber Man (bootleg, set 1)</description>
+		<year>1992</year>
+		<manufacturer>bootleg (Seitu)</manufacturer>
+		<rom name="db2-26.ic26" size="131072" crc="a78c72f8" sha1="e3ed1bce0278bada6357b5d0823511fa0241f3cd" region="maincpu" offset="1"/>
+		<rom name="db3-25.ic25" size="131072" crc="bf3137c3" sha1="64bbca4b3a509b552ee8a19b3b50fe6638fd90e2" region="maincpu" offset="0"/>
+		<rom name="db1-17.ic17" size="65536" crc="e693c32f" sha1="b6f228d26318718eedae765de9479706a3e4c38d" region="soundcpu" offset="0"/>
+		<rom name="bbm-c0.ic66" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="bbm-c1.ic67" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="bbm-c2.ic68" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="bbm-c3.ic69" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<device_ref name="v30"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V30" clock="8000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Dynablaster" value="16" default="yes"/>
+			<dipvalue name="Bomber Man" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="dynablstb2" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Dynablaster / Bomber Man (bootleg, set 2)</description>
+		<year>1992</year>
+		<manufacturer>bootleg (Seitu)</manufacturer>
+		<rom name="2.bin" size="131072" crc="9c3e996a" sha1="9244f6a8b498d0f488bbfc68465916ea0560f3be" region="maincpu" offset="1"/>
+		<rom name="3.bin" size="131072" crc="697a2ed9" sha1="d329987f7a0321414347b8e6a6dfc4304fbe4987" region="maincpu" offset="0"/>
+		<rom name="1.ic17" size="65536" crc="e693c32f" sha1="b6f228d26318718eedae765de9479706a3e4c38d" region="soundcpu" offset="0"/>
+		<rom name="7.ic104" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="6.ic105" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="5.ic108" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="4.ic107" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<device_ref name="v30"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V30" clock="8000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Dynablaster" value="16" default="yes"/>
+			<dipvalue name="Bomber Man" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="dynablstb3" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Dynablaster / Bomber Man (bootleg, set 3)</description>
+		<year>1992</year>
+		<manufacturer>bootleg (Seitu)</manufacturer>
+		<rom name="2.ic26" size="131072" crc="08b1573e" sha1="ef39177792b3263027e6eb88f61e761976e770ef" region="maincpu" offset="1"/>
+		<rom name="3.ic25" size="131072" crc="bbf540ad" sha1="8bec4e8da9cb2e7b9e22894dcc0e078ced028174" region="maincpu" offset="0"/>
+		<rom name="1.ic17" size="65536" crc="e693c32f" sha1="b6f228d26318718eedae765de9479706a3e4c38d" region="soundcpu" offset="0"/>
+		<rom name="7.ic104" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="6.ic105" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="5.ic108" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="4.ic107" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<device_ref name="v30"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V30" clock="8000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Dynablaster" value="16" default="yes"/>
+			<dipvalue name="Bomber Man" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+	<machine name="dynablstb4" sourcefile="irem/m90.cpp" cloneof="dynablst" romof="dynablst">
+		<description>Dynablaster / Bomber Man (bootleg, set 4)</description>
+		<year>1992</year>
+		<manufacturer>bootleg (Seitu)</manufacturer>
+		<rom name="2" size="131072" crc="e89027cf" sha1="6ca9880c0664d02b940bd47ece2dda16d534a0ed" region="maincpu" offset="1"/>
+		<rom name="3" size="131072" crc="d123a2e2" sha1="595433880046ac04825b2e12a9b6f02bb5e2b50d" region="maincpu" offset="0"/>
+		<rom name="1" size="65536" crc="e693c32f" sha1="b6f228d26318718eedae765de9479706a3e4c38d" region="soundcpu" offset="0"/>
+		<rom name="7" merge="bbm-c0.ic66" size="262144" crc="695d2019" sha1="3537e9fb0e7dc13d6113b4af71cba3c73392335a" region="gfx1" offset="0"/>
+		<rom name="6" merge="bbm-c1.ic67" size="262144" crc="4c7c8bbc" sha1="31ab5557d96c4184a9c02ed1c309f3070d148e25" region="gfx1" offset="40000"/>
+		<rom name="5" merge="bbm-c2.ic68" size="262144" crc="0700d406" sha1="0d43a31a726b0de0004beef41307de2508106b69" region="gfx1" offset="80000"/>
+		<rom name="4" merge="bbm-c3.ic69" size="262144" crc="3c3613af" sha1="f9554a73e95102333e449f6e81f2bb817ec00881" region="gfx1" offset="c0000"/>
+		<device_ref name="v30"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V30" clock="8000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Game Title" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Dynablaster" value="16" default="yes"/>
+			<dipvalue name="Bomber Man" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player Upright" value="1024"/>
+			<dipvalue name="4 Player Upright A" value="1536" default="yes"/>
+			<dipvalue name="4 Player Upright B" value="512"/>
+			<dipvalue name="Cocktail" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="imperfect" emulation="good" cocktail="preliminary" savestate="supported"/>
+		<feature type="graphics" status="imperfect"/>
+	</machine>
+	<machine name="newapunk" sourcefile="irem/m90.cpp" cloneof="bbmanw" romof="bbmanw">
+		<description>New Atomic Punk - Global Quest (US)</description>
+		<year>1992</year>
+		<manufacturer>Irem America</manufacturer>
+		<rom name="bbm2-h0-a.ic77" size="262144" crc="7d858682" sha1="03580e2903becb69766023585c6ecffbb8e0b9c5" region="maincpu" offset="1"/>
+		<rom name="bbm2-l0-a.ic79" size="262144" crc="c7568031" sha1="ff4d0809260a088f530098a0173eec16fa6396f1" region="maincpu" offset="0"/>
+		<rom name="bbm2-sp.ic33" merge="bbm2-sp.ic33" size="65536" crc="6bc1689e" sha1="099c275632965e19eb6131863f69d2afa9916e90" region="soundcpu" offset="0"/>
+		<rom name="bbm2-c0.ic81" merge="bbm2-c0.ic81" size="262144" crc="e7ce058a" sha1="f2336718ecbce4771f27abcdc4d28fe91c702a9e" region="gfx1" offset="0"/>
+		<rom name="bbm2-c1.ic82" merge="bbm2-c1.ic82" size="262144" crc="636a78a9" sha1="98562ea056e5bd36c1a094ae6f267367236d166f" region="gfx1" offset="80000"/>
+		<rom name="bbm2-c2.ic83" merge="bbm2-c2.ic83" size="262144" crc="9ac2142f" sha1="744fe1acae2fcba0051c303b644081546b4aed9e" region="gfx1" offset="100000"/>
+		<rom name="bbm2-c3.ic84" merge="bbm2-c3.ic84" size="262144" crc="47af1750" sha1="dce176a6ca95852208b6eba7fb88a0d96467c34b" region="gfx1" offset="180000"/>
+		<rom name="bbm2-v0.ic30" merge="bbm2-v0.ic30" size="131072" crc="4ad889ed" sha1="b685892a2348f17f89c6d6ce91216f6cf1e33751" region="m72" offset="0"/>
+		<device_ref name="v35"/>
+		<device_ref name="z80"/>
+		<device_ref name="screen"/>
+		<device_ref name="gfxdecode"/>
+		<device_ref name="palette"/>
+		<device_ref name="speaker"/>
+		<device_ref name="generic_latch_8"/>
+		<device_ref name="rst_neg_buffer"/>
+		<device_ref name="m72_audio"/>
+		<device_ref name="ym2151"/>
+		<device_ref name="dac_8bit_r2r"/>
+		<chip type="cpu" tag="maincpu" name="NEC V35" clock="16000000"/>
+		<chip type="cpu" tag="soundcpu" name="Zilog Z80" clock="3579545"/>
+		<chip type="audio" tag="speaker" name="Speaker"/>
+		<chip type="audio" tag="ymsnd" name="YM2151 OPM" clock="3579545"/>
+		<chip type="audio" tag="dac" name="8-Bit R-2R DAC"/>
+		<display tag="screen" type="raster" rotate="0" width="320" height="240" refresh="60.000000" />
+		<sound channels="1"/>
+		<input players="4" coins="4" service="yes">
+			<control type="joy" player="1" buttons="2" ways="4"/>
+			<control type="joy" player="2" buttons="2" ways="4"/>
+			<control type="joy" player="3" buttons="2" ways="4"/>
+			<control type="joy" player="4" buttons="2" ways="4"/>
+		</input>
+		<dipswitch name="Lives" tag="DSW" mask="3">
+			<diplocation name="SW1" number="1"/>
+			<diplocation name="SW1" number="2"/>
+			<dipvalue name="2" value="2"/>
+			<dipvalue name="3" value="3" default="yes"/>
+			<dipvalue name="4" value="1"/>
+			<dipvalue name="5" value="0"/>
+		</dipswitch>
+		<dipswitch name="Difficulty" tag="DSW" mask="12">
+			<diplocation name="SW1" number="3"/>
+			<diplocation name="SW1" number="4"/>
+			<dipvalue name="Easy" value="8"/>
+			<dipvalue name="Medium" value="12" default="yes"/>
+			<dipvalue name="Hard" value="4"/>
+			<dipvalue name="Hardest" value="0"/>
+		</dipswitch>
+		<dipswitch name="Unknown" tag="DSW" mask="16">
+			<diplocation name="SW1" number="5"/>
+			<dipvalue name="Off" value="16" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Allow Continue" tag="DSW" mask="32">
+			<diplocation name="SW1" number="6"/>
+			<dipvalue name="No" value="0"/>
+			<dipvalue name="Yes" value="32" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Demo Sounds" tag="DSW" mask="64">
+			<diplocation name="SW1" number="7"/>
+			<dipvalue name="Off" value="64"/>
+			<dipvalue name="On" value="0" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Service Mode" tag="DSW" mask="128">
+			<diplocation name="SW1" number="8"/>
+			<dipvalue name="Off" value="128" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Flip Screen" tag="DSW" mask="256">
+			<diplocation name="SW2" number="1"/>
+			<dipvalue name="Off" value="256" default="yes"/>
+			<dipvalue name="On" value="0"/>
+		</dipswitch>
+		<dipswitch name="Cabinet" tag="DSW" mask="1536">
+			<diplocation name="SW2" number="2"/>
+			<diplocation name="SW2" number="3"/>
+			<dipvalue name="2 Player" value="1024"/>
+			<dipvalue name="4 Player Separate Coins" value="1536" default="yes"/>
+			<dipvalue name="4 Player Shared Coins" value="512"/>
+			<dipvalue name="4 Player 1&amp;2 3&amp;4 Share Coins" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin Mode" tag="DSW" mask="2048">
+			<diplocation name="SW2" number="4"/>
+			<dipvalue name="1" value="2048" default="yes"/>
+			<dipvalue name="2" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coin A" tag="DSW" mask="12288">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<dipvalue name="5 Coins/1 Credit" value="0"/>
+			<dipvalue name="3 Coins/1 Credit" value="4096"/>
+			<dipvalue name="2 Coins/1 Credit" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="12288" default="yes"/>
+		</dipswitch>
+		<dipswitch name="Coin B" tag="DSW" mask="49152">
+			<condition tag="DSW" mask="2048" relation="eq" value="0"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="1 Coin/2 Credits" value="49152" default="yes"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/5 Credits" value="16384"/>
+			<dipvalue name="1 Coin/6 Credits" value="0"/>
+		</dipswitch>
+		<dipswitch name="Coinage" tag="DSW" mask="61440">
+			<condition tag="DSW" mask="2048" relation="ne" value="0"/>
+			<diplocation name="SW2" number="5"/>
+			<diplocation name="SW2" number="6"/>
+			<diplocation name="SW2" number="7"/>
+			<diplocation name="SW2" number="8"/>
+			<dipvalue name="6 Coins/1 Credit" value="40960"/>
+			<dipvalue name="5 Coins/1 Credit" value="45056"/>
+			<dipvalue name="4 Coins/1 Credit" value="49152"/>
+			<dipvalue name="3 Coins/1 Credit" value="53248"/>
+			<dipvalue name="2 Coins/1 Credit" value="57344"/>
+			<dipvalue name="2 Coins to Start/1 to Continue" value="4096"/>
+			<dipvalue name="3 Coins/2 Credits" value="12288"/>
+			<dipvalue name="4 Coins/3 Credits" value="8192"/>
+			<dipvalue name="1 Coin/1 Credit" value="61440" default="yes"/>
+			<dipvalue name="2 Coins/3 Credits" value="16384"/>
+			<dipvalue name="1 Coin/2 Credits" value="36864"/>
+			<dipvalue name="1 Coin/3 Credits" value="32768"/>
+			<dipvalue name="1 Coin/4 Credits" value="28672"/>
+			<dipvalue name="1 Coin/5 Credits" value="24576"/>
+			<dipvalue name="1 Coin/6 Credits" value="20480"/>
+			<dipvalue name="Free Play" value="0"/>
+		</dipswitch>
+		<port tag=":DSW">
+		</port>
+		<port tag=":P1_P2">
+		</port>
+		<port tag=":P3_P4">
+		</port>
+		<port tag=":SYSTEM">
+		</port>
+		<driver status="good" emulation="good" cocktail="preliminary" savestate="supported"/>
+	</machine>
+
 </mame>

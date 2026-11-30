@@ -1,0 +1,35 @@
+m90:
+  - get:
+    - jtm90_game.v
+    - jtm90_sdr_adapt.v
+    - m90.sv
+    - board_pkg.sv
+    - ga25.sv
+    - ga25_layer.sv
+    - ga25_linebuffer.sv
+    - ga25_obj.sv
+    - ga25_sdram.sv
+    - ga25_shifter.sv
+    - sound.sv
+    - irem_video.sv
+    - pal.sv
+    - dpramv.sv
+    - rom_cache.sv
+    - vshrink.sv
+    - T80s.vhd
+    - T80.vhd
+    - T80_Pack.vhd
+    - T80_Reg.vhd
+    - T80_MCode.vhd
+    - T80_ALU.vhd
+    - v35.sv
+    - alu.sv
+    - nec_divider.sv
+    - bus_control_unit_v35.sv
+    - nec_decode.sv
+    - types.sv
+    - pic.sv
+jt51:
+jtframe:
+  - get:
+    - jtframe_edge.v

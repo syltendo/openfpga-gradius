@@ -1,0 +1,16 @@
+audio:
+  rsum: 10k
+  channels:
+    - { name: fm, module: jt51, rsum: 2.56k, rc: [ { r: 609, c: 33n } ] }
+sdram:
+  banks:
+    - buses:
+        - name: cpu         # V35 program ROM via rom_cache, 64-bit reads, 512 kB
+          addr_width: 19
+          data_width: 64
+          cache_size: 1kB
+    - buses:
+        - name: gfx         # GA25 graphics ROM, 64-bit reads, 1 MB
+          addr_width: 20
+          data_width: 64
+          cache_size: 1kB

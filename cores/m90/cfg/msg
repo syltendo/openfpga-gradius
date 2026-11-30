@@ -1,0 +1,26 @@
+       Bomber Man FPGA core
+
+   Bomber Man World and
+   Bomber Man / Dyna Blaster
+     Irem M90, 1991-1992
+
+              * * *
+
+   MiSTer core by
+     Martin Donlon
+   Arcade-IremM90_MiSTer
+
+  Board logic follows the
+     MAME m90 driver
+
+              * * *
+
+   YM2151 (jt51) and the
+  jtframe framework are by
+            Jotego
+
+              * * *
+
+  Analogue Pocket port
+    assembled by syltendo
+   with an AI assistant

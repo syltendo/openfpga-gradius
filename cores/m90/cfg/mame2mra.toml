@@ -1,0 +1,32 @@
+[global]
+author=[ "Martin Donlon", "syltendo" ]
+
+[parse]
+sourcefile=[ "m90.cpp" ]
+# m90.cpp holds the Irem M90/M97/M99 games; the MiSTer core supports
+# Bomber Man and Bomber Man World (Risky Challenge has known issues
+# upstream and is left out)
+mustbe.machines=[ "bbmanw", "dynablst" ]
+main=[ "bbmanw", "dynablst" ]
+
+[buttons]
+# Two buttons per player. Map string: with jtframe's Pocket button
+# numbering, button 1 lands on the physical A button, as on the
+# Gradius and Quarth cores (nibble 1 -> physical A).
+names=[
+    { names="Drop Bomb,Detonate", map="BA" },
+]
+
+[ROM]
+# soundcpu and the m72 sample ROM are skipped here: they are loaded
+# into the core's internal BRAMs by the game top's download adapter,
+# at fixed offsets past the two SDRAM banks (see jtm90_game.v).
+regions=[
+    { name="maincpu",  width=16 },
+    { name="gfx1",     start="JTFRAME_BA1_START", width=32 },
+    { name="soundcpu", skip=true },
+    { name="m72",      skip=true },
+    { name="plds",     skip=true },
+]
+
+order=["maincpu", "gfx1"]
