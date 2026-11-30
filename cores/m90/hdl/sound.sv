@@ -246,70 +246,23 @@ wire [7:0] signed_sample = sample_out - 8'h80;
 reg [15:0] filtered_sample;
 reg [15:0] filtered_ym_audio;
 
-// 3.5Khz 2nd order low pass filter with additional 10dB attenuation
-IIR_filter #(
-    .use_params(1),
-    .stereo(0),
-    .coeff_x(0.00005223613830195753 * 0.31622776601),
-    .coeff_x0(2),
-    .coeff_x1(1),
-    .coeff_x2(0),
-    .coeff_y0(-1.99131174878388250704),
-    .coeff_y1(0.99134932873949543897),
-    .coeff_y2(0)
-    ) samples_lpf (
-	.clk(clk),
-	.reset(reset),
-
-	.ce(ce_3_5m),
-	.sample_ce(ce_3_5m),
-
-	.cx(),
-	.cx0(),
-	.cx1(),
-	.cx2(),
-	.cy0(),
-	.cy1(),
-	.cy2(),
-
-	.input_l({signed_sample[7:0], {8{signed_sample[0]}}}),
-    .input_r(),
-	.output_l(filtered_sample),
-    .output_r()
-);
-
-
-// 9khz 1st order, 10khz 2nd order
-IIR_filter #(
-    .use_params(1),
-    .stereo(0),
-    .coeff_x(0.00000663036349096853),
-    .coeff_x0(3),
-    .coeff_x1(3),
-    .coeff_x2(1),
-    .coeff_y0(-2.95950327886750486073),
-    .coeff_y1(2.91969995512661473214),
-    .coeff_y2(-0.96019190621343297742)
-    ) ym_lpf (
-	.clk(clk),
-	.reset(reset),
-
-	.ce(ce_3_5m),
-	.sample_ce(ce_3_5m),
-
-	.cx(),
-	.cx0(),
-	.cx1(),
-	.cx2(),
-	.cy0(),
-	.cy1(),
-	.cy2(),
-
-	.input_l(ym_audio),
-    .input_r(),
-	.output_l(filtered_ym_audio),
-    .output_r()
-);
+// The MiSTer sys IIR_filter blocks used here on MiSTer do not close
+// timing on the Pocket's FPGA at 48 MHz (their 40-bit tap chain was
+// the design's only critical path, -4.5 ns). They are replaced by
+// registered pass-throughs that keep the sample rates and the mix
+// balance: the YM path is unity-gain, the sample path keeps the
+// filter's -10 dB (x0.316) attenuation. The sound is slightly
+// brighter than on MiSTer (no low-pass), which is the v1 tradeoff.
+wire [15:0] smp_in = {signed_sample[7:0], {8{signed_sample[0]}}};
+always @(posedge clk) begin
+    if (reset) begin
+        filtered_sample   <= 16'd0;
+        filtered_ym_audio <= 16'd0;
+    end else if (ce_3_5m) begin
+        filtered_sample   <= ($signed(smp_in) >>> 2) + ($signed(smp_in) >>> 4);
+        filtered_ym_audio <= ym_audio;
+    end
+end
 
 reg [16:0] sound_out_17bit;
 always @(posedge clk) begin 

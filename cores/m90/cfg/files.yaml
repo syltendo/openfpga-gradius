@@ -13,7 +13,6 @@ m90:
     - ga25_sdram.sv
     - ga25_shifter.sv
     - sound.sv
-    - iir_filter.v
     - pal.sv
     - dpramv.sv
     - rom_cache.sv
