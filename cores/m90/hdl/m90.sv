@@ -120,7 +120,7 @@ end
 
 wire ce_6m;
 wire ce_13m;
-jtframe_frac_cen #(2) pixel_cen
+jtm90_frac_cen #(2) pixel_cen
 (
     .clk(clk_sys),
     .cen_in(1),
@@ -130,7 +130,7 @@ jtframe_frac_cen #(2) pixel_cen
 );
 
 wire ce_8m, ce_16m;
-jtframe_frac_cen #(2) cpu_cen
+jtm90_frac_cen #(2) cpu_cen
 (
     .clk(clk_sys),
     .cen_in(1),

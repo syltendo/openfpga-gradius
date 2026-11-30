@@ -2,6 +2,7 @@ m90:
   - get:
     - jtm90_game.v
     - jtm90_sdr_adapt.v
+    - jtm90_frac_cen.v
     - m90.sv
     - board_pkg.sv
     - ga25.sv

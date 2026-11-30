@@ -64,7 +64,7 @@ module sound (
 
 
 wire ce_1_7m, ce_3_5m;
-jtframe_frac_cen #(2) jt51_cen
+jtm90_frac_cen #(2) jt51_cen
 (
     .clk(clk),
     .cen_in(~paused),
