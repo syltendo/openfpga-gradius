@@ -1,0 +1,46 @@
+clocks:
+  clk48:
+    - freq: 24M
+      outputs:
+        - cen24
+        - cen12
+    - freq: 3579545
+      outputs:
+        - cen_fm
+        - cen_fm2
+audio:
+  rsum: 10k
+  channels:
+    - { name: fm, module: jt51, rsum: 2.56k, rc: [ { r: 609, c: 33n } ] }
+sdram:
+  banks:
+    - buses:
+        - name: main        # 052526 program ROM, 64 kB
+          addr_width: 16
+          data_width: 8
+    - buses:
+        - name: snd         # Z80 program ROM, 32 kB
+          addr_width: 15
+          data_width: 8
+    - buses:
+        - name: lyrf        # K052109 tile ROM, 128 kB as 32-bit words
+          addr_width: 17
+          data_width: 32
+        - name: lyra
+          addr_width: 17
+          data_width: 32
+        - name: lyrb
+          addr_width: 17
+          data_width: 32
+    - buses:
+        - name: lyro        # K051960 sprite ROM, 128 kB as 32-bit words
+          addr_width: 17
+          data_width: 32
+bram:
+  # Work RAM, 8 kB window at CPU 4000-5FFF (palette window carved out
+  # by chip select in the main module, as on the board)
+  - name: ram
+    addr_width: 13
+    data_width: 8
+    rw: true
+    addr: main_addr[12:0]

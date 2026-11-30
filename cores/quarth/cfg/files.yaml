@@ -1,0 +1,29 @@
+quarth:
+  - get:
+    - jtquarth_game.v
+    - jtquarth_main.v
+    - jtquarth_video.v
+    - jtquarth_colmix.v
+    - jtquarth_sound.v
+    - jt052109.v
+    - jtaliens_scroll.v
+aliens:
+  - get:
+    - jt051962.v
+    - jt051960.v
+    - jtaliens_obj.v
+jtframe:
+  - get:
+    - jtframe_edge.v
+  - from: video
+    get:
+      - jtframe_vtimer.v
+      - jtframe_obj.yaml
+  - from: cpu
+    get:
+      - jtframe_z80.yaml
+  - from: ram
+    get:
+      - jtframe_dual_ram.v
+jtkcpu:
+jt51:

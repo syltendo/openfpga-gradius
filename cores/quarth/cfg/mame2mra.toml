@@ -1,0 +1,27 @@
+[global]
+author=[ "decoryah", "syltendo" ]
+
+[parse]
+sourcefile=[ "blockhl.cpp" ]
+# blockhl.cpp holds only Block Hole / Quarth (Konami GX973)
+mustbe.machines=[ "blockhl" ]
+main=[ "blockhl" ]
+
+[buttons]
+# One button per player. Map string "B": with jtframe's Pocket button
+# numbering this lands Shoot on the physical A button, as on the
+# Gradius core (nibble 1 -> physical A).
+names=[
+    { names="Shoot", map="B" },
+]
+
+[ROM]
+regions=[
+    { name="maincpu",  width=8 },
+    { name="audiocpu", start="JTFRAME_BA1_START" },
+    { name="k052109",  start="JTFRAME_BA2_START", width=32 },
+    { name="k051960",  start="JTFRAME_BA3_START", width=32, reverse=true },
+    { name="proms",    skip=true },
+]
+
+order=["maincpu", "audiocpu", "k052109", "k051960"]
