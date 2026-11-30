@@ -119,10 +119,11 @@ m90 u_m90 (
     .AUDIO_R        ( m90_ar        ),
     .coin           ( coin          ),
     .start_buttons  ( cab_1p        ),
-    // jtframe joysticks are active-low with the same bit positions
-    // the core expects (0=right, 1=left, 2=down, 3=up, 4/5=buttons)
-    .p1_input       ( ~joystick1[9:0] ),
-    .p2_input       ( ~joystick2[9:0] ),
+    // jtframe joysticks are active-low, [BUTTONS+3:0], with the same
+    // bit positions the core expects (0=right, 1=left, 2=down, 3=up,
+    // 4/5=buttons); the core's upper input bits stay inactive
+    .p1_input       ( { 4'b0000, ~joystick1 } ),
+    .p2_input       ( { 4'b0000, ~joystick2 } ),
     .p3_input       ( 10'd0         ),
     .p4_input       ( 10'd0         ),
     .dip_sw         ( dipsw[23:0]   ),
