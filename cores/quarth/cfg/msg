@@ -1,0 +1,28 @@
+        Quarth FPGA core
+
+     Block Hole / Quarth
+      Konami GX973, 1989
+
+              * * *
+
+   MiSTer core by decoryah
+     Arcade-BlockHole
+         _MiSTer
+
+  Board logic follows the
+    MAME blockhl driver
+
+              * * *
+
+  K052109, K051960 and the
+  052526 CPU core are by
+            Jotego
+
+   jtframe framework by
+            Jotego
+
+              * * *
+
+   Analogue Pocket port
+    assembled by syltendo
+   with an AI assistant
