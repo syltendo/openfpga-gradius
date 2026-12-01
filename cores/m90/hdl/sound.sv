@@ -104,7 +104,7 @@ wire ym_irq_n;
 wire z80_iorq_n, z80_rd_n, z80_wr_n, z80_mreq_n, z80_m1_n;
 
 wire [15:0] z80_addr;
-wire [7:0] z80_din;
+logic [7:0] z80_din;
 wire [7:0] z80_dout;
 
 always_comb begin

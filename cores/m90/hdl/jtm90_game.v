@@ -9,11 +9,13 @@
    header first):
      0x000008  CPU ROM    (SDRAM bank 0, up to 512 kB)
      0x080008  GFX ROM    (SDRAM bank 1, 1 MB)
-     0x180008  sound CPU  (core BRAM, 64 kB)   -> bram_cs bit 1
-     0x190008  samples    (SDRAM bank 2, 128 kB; moved out of BRAM
+     0x180008  samples    (SDRAM bank 2, 128 kB; moved out of BRAM
                           to fit the Pocket's M10K budget)
+     0x1A0008  sound CPU  (core BRAM, 64 kB)   -> bram_cs bit 1
      0x1B0008  CPU key    (core BRAM, 256 B)   -> bram_cs bit 0
      0x1B0108  board cfg  (1 byte, latched below)
+   Everything from 0x1A0008 on is the PROM tail (JTFRAME_PROM_START):
+   the framework hands those bytes to the game itself (prom_we).
    The SDRAM regions keep the core's own logical addressing; the
    adapters translate the core's absolute SDRAM addresses into bus
    word addresses. */
@@ -22,9 +24,12 @@ module jtm90_game(
     `include "jtframe_game_ports.inc" // see $JTFRAME/hdl/inc/jtframe_game_ports.inc
 );
 
-// Download ranges for the BRAM regions and the board cfg byte
-localparam [23:0] SNDCPU_BASE = 24'h180008,
-                  SAMPLE_BASE = 24'h190008,
+// Download ranges for the BRAM regions and the board cfg byte.
+// These live in the PROM tail of the stream (JTFRAME_PROM_START):
+// jtframe delivers PROM bytes to the game with prom_we and the
+// ABSOLUTE byte address on prog_addr, unlike SDRAM-bank writes,
+// which arrive bank-relative and word-addressed on prog_addr.
+localparam [23:0] SNDCPU_BASE = 24'h1A0008,
                   CRYPT_BASE  = 24'h1B0008,
                   CFG_ADDR    = 24'h1B0108;
 
@@ -42,7 +47,7 @@ wire        bg_req, bg_rdy, bg_64bit, cpu_req, cpu_rdy;
 // Default = Bomber Man World (0xa0) until a download provides it.
 reg  [ 7:0] board_cfg = 8'ha0;
 always @(posedge clk) begin
-    if (prog_we && prog_addr == CFG_ADDR)
+    if (prom_we && prog_addr == CFG_ADDR)
         board_cfg <= prog_data;
 end
 
@@ -59,11 +64,11 @@ assign fm_l  = m90_al;
 assign fm_r  = m90_ar;
 assign debug_view = 8'd0;
 
-// BRAM download adapter: routes prog writes in the BRAM ranges to
-// the core's bram port, exactly like the MiSTer top's rom_loader.
-wire        in_sndcpu = prog_addr >= SNDCPU_BASE && prog_addr < SAMPLE_BASE;
+// BRAM download adapter: routes PROM-tail writes in the BRAM ranges
+// to the core's bram port, exactly like the MiSTer top's rom_loader.
+wire        in_sndcpu = prog_addr >= SNDCPU_BASE && prog_addr < CRYPT_BASE;
 wire        in_crypt  = prog_addr >= CRYPT_BASE  && prog_addr < CFG_ADDR;
-wire        bram_wr   = prog_we && (in_sndcpu || in_crypt);
+wire        bram_wr   = prom_we && (in_sndcpu || in_crypt);
 wire [19:0] bram_addr = in_sndcpu ? prog_addr - SNDCPU_BASE :
                                     prog_addr - CRYPT_BASE;
 wire [ 4:0] bram_cs   = in_sndcpu ? 5'b00010 :

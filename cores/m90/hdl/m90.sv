@@ -150,7 +150,7 @@ wire dma_busy;
 wire [15:0] cpu_mem_out;
 wire [19:0] cpu_mem_addr;
 
-wire [15:0] cpu_mem_in;
+logic [15:0] cpu_mem_in;
 
 /* Global signals from schematics */
 wire cpu_n_mreq, cpu_n_mstb, cpu_n_intak;
