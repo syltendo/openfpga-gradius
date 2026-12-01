@@ -33,7 +33,7 @@ localparam [23:0] SNDCPU_BASE = 24'h1A0008,
                   CRYPT_BASE  = 24'h1B0008,
                   CFG_ADDR    = 24'h1B0108;
 
-wire        ce_pix;
+wire        ce_pix, ce_pix2;
 wire [ 7:0] m90_r, m90_g, m90_b;
 wire        m90_hs, m90_vs, m90_hb, m90_vb;
 wire [15:0] m90_al, m90_ar;
@@ -59,7 +59,7 @@ assign VS    = m90_vs;
 assign LHBL  = ~m90_hb;
 assign LVBL  = ~m90_vb;
 assign pxl_cen  = ce_pix;
-assign pxl2_cen = ce_pix;
+assign pxl2_cen = ce_pix2;
 assign fm_l  = m90_al;
 assign fm_r  = m90_ar;
 assign debug_view = 8'd0;
@@ -143,6 +143,7 @@ m90 u_m90 (
     .clk_ram        ( clk           ),
     .reset_n        ( ~rst          ),
     .ce_pix         ( ce_pix        ),
+    .ce_pix2        ( ce_pix2       ),
     .board_cfg      ( board_cfg     ),
     .z80_reset_n    ( ~rst          ),
     .R              ( m90_r         ),

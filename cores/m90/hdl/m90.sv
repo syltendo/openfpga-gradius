@@ -26,6 +26,7 @@ module m90 (
 
     input reset_n,
     output ce_pix,
+    output ce_pix2,
 
     input board_cfg_t board_cfg,
     
@@ -132,6 +133,10 @@ jtm90_frac_cen #(2) pixel_cen
     .m(10'd18),
     .cen({ce_6m, ce_13m})
 );
+
+// 2x pixel clock enable (13.33 MHz) for the framework's pxl2_cen,
+// which must run at twice the pixel rate (see jtframe game_test.v).
+assign ce_pix2 = ce_13m;
 
 wire ce_8m, ce_16m;
 jtm90_frac_cen #(2) cpu_cen
