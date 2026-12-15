@@ -1,4 +1,8 @@
 CORENAME=JTQUARTH
+
+# No JT logo background on the pause/OSD screen
+JTFRAME_OSD_NOLOGO
+
 JTFRAME_RATE=59.19
 
 # Video configuration

@@ -1,6 +1,9 @@
 # [*]
 CORENAME=JTNEMSIS
 
+# No JT logo background on the pause/OSD screen
+JTFRAME_OSD_NOLOGO
+
 JTFRAME_BUTTONS=4
 JTFRAME_COLORW=8
 JTFRAME_RATE=60.61
