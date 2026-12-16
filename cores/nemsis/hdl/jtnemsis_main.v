@@ -230,7 +230,84 @@ wire bomb2 = turbo ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
 
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
-assign input_mux_d = dipsw[23:16];
+// DIP3 byte as the game reads it; bits 20-22 carry the Start Stage
+// selection below and are masked back to their idle (all-ones) state
+// so the game only ever sees the three real DIP3 switches.
+assign input_mux_d = dipsw[23:16] | 8'h70;
+
+// --- Gradius Pocket additions (fork-only, not upstream) --------------------
+// Start Stage selection, exposed as a Core Setting on Pocket through
+// the Interact presets, encoded in spare DIP bits 20-22 (active-low,
+// like Turbo Fire: 111 = stage 1, the power-on default, down to
+// 001 = stage 7).
+//
+// The game tracks progress as an "area" index at work RAM 0x602cc
+// (word). A game start runs the stage-init sequence at ROM 0x282a:
+// it clears the area, loads area 0 data, queues the stage music,
+// then increments the area to 1 and loads that area's data. The
+// seven stages begin at areas 1, 5, 8, 11, 15, 18 and 21 (the
+// boundary table at ROM 0x7b06). Substituting the increment's
+// result with the selected stage's first area therefore starts the
+// game on that stage with its own data, checkpoint and music path
+// intact; later areas, death respawn and continue all follow the
+// stock code from there.
+//
+// Arming: the coin/start code increments the in-game flag at
+// 0x60042 from 0 to 1 when a game starts (attract mode keeps it
+// cleared, a continue increments it past 1). The first word write
+// of 1 to the area index after that is the stage-init increment.
+// Attract/demo, continue and normal area progression never arm the
+// substitution, so they behave exactly as stock.
+wire [2:0] start_stage = ~dipsw[22:20];   // 0 = stage 1 .. 6 = stage 7
+reg  [4:0] start_area;
+always @(*) begin
+    case( start_stage )
+        3'd1:    start_area = 5'd5;
+        3'd2:    start_area = 5'd8;
+        3'd3:    start_area = 5'd11;
+        3'd4:    start_area = 5'd15;
+        3'd5:    start_area = 5'd18;
+        3'd6:    start_area = 5'd21;
+        default: start_area = 5'd1;
+    endcase
+end
+
+wire ram_wr = &{ ~ram_cs_n, ~rnw };
+wire arm_wr = ram_wr & ~lds_n & cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd1;
+wire area_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30166 & cpu_dout == 16'd1;
+// Disarm once gameplay is reached (state byte 0x60005 >= 4) or the
+// in-game flag is cleared, so a continue that respawns at its
+// checkpoint without the area increment cannot leave the
+// substitution armed into normal play (e.g. the area 26 -> 1 loop).
+wire disarm_wr = ram_wr & ~lds_n &
+    ( (cpu_addr == 23'h30002 & cpu_dout[7:0] >= 8'd4) |
+      (cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd0) );
+
+reg stage_armed;
+reg stage_sub_hold;
+always @(posedge clk) begin
+    if( rst ) begin
+        stage_armed    <= 1'b0;
+        stage_sub_hold <= 1'b0;
+    end else begin
+        if( arm_wr )
+            stage_armed <= 1'b1;
+        else if( area_wr | disarm_wr )
+            stage_armed <= 1'b0;
+
+        // A 68000 write strobe spans several clk cycles and the RAM
+        // writes on every one of them, so keep substituting until
+        // the strobe ends; otherwise the later cycles of the same
+        // write would overwrite the area with the stock value 1.
+        if( stage_armed & area_wr )
+            stage_sub_hold <= 1'b1;
+        else if( ~area_wr )
+            stage_sub_hold <= 1'b0;
+    end
+end
+
+wire stage_sub = area_wr & (stage_armed | stage_sub_hold);
+wire [15:0] ram_din = stage_sub ? { 11'd0, start_area } : cpu_dout;
 
 assign input_mux_sel = cpu_addr[2:1];
 
@@ -520,7 +597,7 @@ jtframe_ram #( .AW(14) ) u_ram_lo(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[14:1]               ),
-	.data   ( cpu_dout[ 7:0]               ),
+	.data   ( ram_din[ 7:0]                ),
 	.we     ( ram_lo_we ),
 	.q      ( ram_lo_dout                  )
 );
@@ -529,7 +606,7 @@ jtframe_ram #( .AW(14) ) u_ram_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[14:1]               ),
-	.data   ( cpu_dout[15:8]               ),
+	.data   ( ram_din[15:8]                ),
 	.we     ( ram_hi_we ),
 	.q      ( ram_hi_dout                  )
 );
