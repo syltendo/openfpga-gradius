@@ -243,14 +243,32 @@ assign input_mux_d = dipsw[23:16] | 8'h70;
 //
 // The game tracks progress as an "area" index at work RAM 0x602cc
 // (word). A game start runs the stage-init sequence at ROM 0x282a:
-// it clears the area, loads area 0 data, queues the stage music,
-// then increments the area to 1 and loads that area's data. The
-// seven stages begin at areas 1, 5, 8, 11, 15, 18 and 21 (the
+// it clears the area, loads area 0 data, queues a Bubble System
+// load, then increments the area to 1 and loads that area's data.
+// The seven stages begin at areas 1, 5, 8, 11, 15, 18 and 21 (the
 // boundary table at ROM 0x7b06). Substituting the increment's
 // result with the selected stage's first area therefore starts the
 // game on that stage with its own data, checkpoint and music path
 // intact; later areas, death respawn and continue all follow the
 // stock code from there.
+//
+// The queued load needs the same treatment. Each stage's first
+// (intro) area has no terrain; the first main area's terrain
+// segment is loaded into a work RAM buffer (0x62000 or 0x63800)
+// during the PREVIOUS stage's boss area, at its scroll checkpoint.
+// The intro checkpoint load only fetches graphics/palette/object
+// data. At a stock game start the area 0 load parameters
+// (0x602c1 = 1 selects buffer 0x62000, 0x602d0 = 4 selects the
+// load record) preload stage 1's segment, so jumping straight to
+// a later intro left the main area decoding a stale, empty or
+// wrong-stage terrain buffer: a wall of garbage tiles just after
+// the intro passage. Substituting the area 0 parameters with the
+// previous boss area's (buffer select + load record; the record
+// index 0x602d2 is 0 in both) makes the already-queued,
+// already-waited-on initial load preload the selected stage's
+// first terrain segment into the buffer its main area reads,
+// exactly as natural arrival (and the stock respawn reload) does.
+// Stage 1 and stage 5 parameters are identical to stock.
 //
 // Arming: the coin/start code increments the in-game flag at
 // 0x60042 from 0 to 1 when a game starts (attract mode keeps it
@@ -260,21 +278,28 @@ assign input_mux_d = dipsw[23:16] | 8'h70;
 // substitution, so they behave exactly as stock.
 wire [2:0] start_stage = ~dipsw[22:20];   // 0 = stage 1 .. 6 = stage 7
 reg  [4:0] start_area;
+reg        start_c1;    // terrain buffer select of previous boss area
+reg  [7:0] start_d0;    // load record index of previous boss area
 always @(*) begin
     case( start_stage )
-        3'd1:    start_area = 5'd5;
-        3'd2:    start_area = 5'd8;
-        3'd3:    start_area = 5'd11;
-        3'd4:    start_area = 5'd15;
-        3'd5:    start_area = 5'd18;
-        3'd6:    start_area = 5'd21;
-        default: start_area = 5'd1;
+        3'd1: begin start_area = 5'd5;  start_c1 = 1'b0; start_d0 = 8'd2;  end
+        3'd2: begin start_area = 5'd8;  start_c1 = 1'b0; start_d0 = 8'd6;  end
+        3'd3: begin start_area = 5'd11; start_c1 = 1'b0; start_d0 = 8'd8;  end
+        3'd4: begin start_area = 5'd15; start_c1 = 1'b1; start_d0 = 8'd4;  end
+        3'd5: begin start_area = 5'd18; start_c1 = 1'b1; start_d0 = 8'd12; end
+        3'd6: begin start_area = 5'd21; start_c1 = 1'b1; start_d0 = 8'd14; end
+        default: begin start_area = 5'd1; start_c1 = 1'b1; start_d0 = 8'd4; end
     endcase
 end
 
 wire ram_wr = &{ ~ram_cs_n, ~rnw };
 wire arm_wr = ram_wr & ~lds_n & cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd1;
 wire area_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30166 & cpu_dout == 16'd1;
+// Area 0 load parameter writes (ROM 0x7a40 / 0x7a6a), which happen
+// after arming and before the area increment: 0x602c1 byte = 1 and
+// 0x602d0 word = 4 are the stock stage 1 preload parameters.
+wire c1_wr = ram_wr & ~lds_n & cpu_addr == 23'h30160 & cpu_dout[7:0] == 8'd1;
+wire d0_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30168 & cpu_dout == 16'd4;
 // Disarm once gameplay is reached (state byte 0x60005 >= 4) or the
 // in-game flag is cleared, so a continue that respawns at its
 // checkpoint without the area increment cannot leave the
@@ -307,7 +332,12 @@ always @(posedge clk) begin
 end
 
 wire stage_sub = area_wr & (stage_armed | stage_sub_hold);
-wire [15:0] ram_din = stage_sub ? { 11'd0, start_area } : cpu_dout;
+// The parameter writes keep stage_armed set (only the area write
+// disarms), so they need no hold register across their strobe.
+wire [15:0] ram_din = stage_sub            ? { 11'd0, start_area } :
+                      stage_armed & c1_wr  ? { cpu_dout[15:8], 7'd0, start_c1 } :
+                      stage_armed & d0_wr  ? { 8'd0, start_d0 } :
+                                             cpu_dout;
 
 assign input_mux_sel = cpu_addr[2:1];
 
