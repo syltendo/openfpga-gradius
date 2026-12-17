@@ -396,13 +396,30 @@ wire [15:0] addon_din = ram_din;   // same substitution, JP addon RAM
 
 assign input_mux_sel = cpu_addr[2:1];
 
+// The Nemesis board's optocouplers make its input ports active
+// high, and its program reads them as-is. The GX400 board has no
+// optocouplers: its ports are active low (MAME's KONAMI8 macros),
+// and the JP program inverts IN0 right after reading it (program
+// RAM 0x11606: not.b d7). Feeding the JP board the Nemesis
+// polarity reads as every input pressed at once: the game starts
+// on coin (start held), fires and triggers the power-up by
+// itself, and directions cancel/invert. So invert the input
+// ports in JP mode; the DIP3 byte (mux_d) is not an input port
+// and keeps its polarity on both boards. The service bit
+// (mux_a[2]) is the exception: it is already active low on the
+// Nemesis board (no optocoupler on that line), so it passes
+// through unchanged.
+wire [7:0] mux_a = jp_mode ? input_mux_a ^ 8'hfb : input_mux_a;
+wire [7:0] mux_b = jp_mode ? ~input_mux_b : input_mux_b;
+wire [7:0] mux_c = jp_mode ? ~input_mux_c : input_mux_c;
+
 // ** 4 x Dual 4-to-1 Line Multiplexer **
 // ** [LS253] @ 3E, 3F, 3G, 3J         **
 always @(*) begin
 	case( input_mux_sel )
-		2'b00: input_mux_out = input_mux_a;
-		2'b01: input_mux_out = input_mux_b;
-		2'b10: input_mux_out = input_mux_c;
+		2'b00: input_mux_out = mux_a;
+		2'b01: input_mux_out = mux_b;
+		2'b10: input_mux_out = mux_c;
 		2'b11: input_mux_out = input_mux_d;
 	endcase
 end
