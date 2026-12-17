@@ -18,9 +18,10 @@ debug JTFRAME_IOCTL_RD=86032
 JTFRAME_PLL=jtframe_pll6144
 
 JTFRAME_BA1_START=0x40000
-# PROM window moved past the JP maindata tail in bank 1; the game
-# shell captures the wave PROMs from both the old Nemesis window
-# (0x44000, existing .rom files) and this one (JP .rom).
+# PROM window moved past the JP maindata tail in bank 1. JP wave
+# PROMs are captured here via prom_we; the Nemesis PROM bytes at
+# 0x44000 land in SDRAM bank 1 and are copied back over the tail
+# bus after the download (jtnemsis_prom_dl.v).
 JTFRAME_PROM_START=0x52000
 
 # GX400 custom-chip build options

@@ -4,8 +4,9 @@
 #
 #   Nemesis: bank 0 0x00000  68000 program   256kB   main
 #            bank 1 0x40000  Z80 program      16kB   audio
-#                   0x44000  wave PROMs A/B   512B (captured from the
-#                            download stream in jtnemsis_game.v)
+#                   0x44000  wave PROMs A/B   512B (in SDRAM bank 1;
+#                            copied to the PROMs after download by
+#                            jtnemsis_prom_dl.v via the tail bus)
 #   JP:      bank 0 0x00000  BIOS 64kB + maindata[0:192kB] @0x10000
 #            bank 1 0x40000  Z80 program       8kB   audio
 #                   0x42000  maindata[192kB:256kB] 64kB   tail
