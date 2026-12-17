@@ -14,8 +14,12 @@ main=[ "salamand" ]
 # Life Force (Japan) uses a 3rd button (Power-up); Salamander itself uses
 # only Shot/Missile. The layout switch lives in the shell (dipsw[20]):
 # 2-button mode maps Shot->B, Missile->A; 3-button mode maps Power-up->X.
+# Coin is an explicit 4th button on Y (joystick1[7] OR-ed into coin slot 1
+# in the shell): docked pads like the 8BitDo M30 have no Select reaching
+# cont[14], so without this entry the generated button_map leaves the 4th
+# selector at F (disabled) and Y can never credit.
 names=[
-    { names="Shot,Missile,Power-up", map="BAX" },
+    { names="Shot,Missile,Power-up,Coin", map="BAXY" },
 ]
 
 [ROM]
