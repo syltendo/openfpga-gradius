@@ -89,24 +89,36 @@ jtsala_gx400_cen u_cen(
 
 // ---------------------------------------------------------------------------
 // Player/system inputs, assembled as active-high bytes in the MAME layout
-// (INPUT_PORTS(salamand) in doc/nemesis.cpp). jtframe joystick bits:
-// [0]=right, [1]=left, [2]=down, [3]=up, [4]=Shot, [5]=Missile,
-// [6]=Power-up. DIPSW3[4] (dipsw[20]) selects the button layout, as in the
-// MiSTer core: 1 = 2-button (Salamander: Shot, Missile), 0 = 3-button
-// (Life Force (Japan): Power-up, Shot, Missile). The bit defaults to 1,
-// so Salamander plays correctly out of the box.
-// IN0 bits 5-7 are the SW3 DIP switches (flip screen, unused, test),
-// parked at their inactive (high) defaults; IN1 bit 7 is the cabinet
-// DIP, parked low (upright).
+// (INPUT_PORTS(salamand) in doc/nemesis.cpp: every coin/start/service/
+// joystick/button bit is IP_ACTIVE_HIGH). jtframe cabinet and joystick
+// signals are active low (idle high), so each one is inverted here --
+// passing them raw reads as every input pressed at once, and the service
+// bit held high at idle boots straight into the IO TEST screen.
+// jtframe joystick bits: [0]=right, [1]=left, [2]=down, [3]=up,
+// [4]=Shot, [5]=Missile, [6]=Power-up. DIPSW3[4] (dipsw[20]) selects the
+// button layout, as in the MiSTer core: 1 = 2-button (Salamander: Shot,
+// Missile), 0 = 3-button (Life Force (Japan): Power-up, Shot, Missile).
+// The bit defaults to 1, so Salamander plays correctly out of the box.
+// DIP word layout (byte per switch bank, as exposed in Core Settings):
+// dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
+// screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
+// mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
+// 0=upright), dipsw[20]=button layout above.
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
-wire       coin1 = dipsw[10] ? ( coin[0] | coin[1] ) : coin[0]; // DIPSW2[2]: one coin slot
-wire       btn3  = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
+// DIPSW2[2] (dipsw[10]): 1 = one coin slot. Active-low coin lines, so
+// combining slots is an AND before the inversion below.
+wire       coin1_n = dipsw[10] ? ( coin[0] & coin[1] ) : coin[0];
+wire       btn3    = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
-assign in0 = { 3'b111, cab_1p[1], cab_1p[0], service, coin[1], coin1 };
-assign in1 = { 1'b0, btn3 ? joystick1[5] : 1'b0, btn3 ? joystick1[4] : joystick1[5], btn3 ? joystick1[6] : joystick1[4], joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
-assign in2 = { 1'b0, btn3 ? joystick2[5] : 1'b0, btn3 ? joystick2[4] : joystick2[5], btn3 ? joystick2[6] : joystick2[4], joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
+// cab_1p[1] is the exception: on Pocket it idles low (IO TEST screenshot
+// 2026-12-17 shows RIGHT START SW = 0 while every active-low line idles
+// high), so it passes through uninverted instead of reading as a
+// permanently pressed 2P start.
+assign in0 = { dipsw[18], dipsw[17], dipsw[16], cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin1_n };
+assign in1 = { dipsw[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
+assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 
 // ---------------------------------------------------------------------------
 // Main board
