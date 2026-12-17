@@ -145,7 +145,7 @@ jtnemsis_prom_dl u_prom_dl(
 
 // ** 1K (256 x 4) NiCR PROM **
 // ** [6301] @ 7A            **
-jtframe_prom #( .AW(8), .DW(4) ) u_wav1_rom(
+jtnemsis_prom_mlab #( .AW(8), .DW(4) ) u_wav1_rom(
 	.clk     ( clk             ),
 	.cen     ( 1'b1            ),
 	.rd_addr ( wav1_addr       ),
@@ -157,7 +157,7 @@ jtframe_prom #( .AW(8), .DW(4) ) u_wav1_rom(
 
 // ** 1K (256 x 4) NiCR PROM **
 // ** [6301] @ 7B            **
-jtframe_prom #( .AW(8), .DW(4) ) u_wav2_rom(
+jtnemsis_prom_mlab #( .AW(8), .DW(4) ) u_wav2_rom(
 	.clk     ( clk             ),
 	.cen     ( 1'b1            ),
 	.rd_addr ( wav2_addr       ),
@@ -171,7 +171,7 @@ jtframe_prom #( .AW(8), .DW(4) ) u_wav2_rom(
 // PROMs @ 7A, 7B. Not a PCB ROM -- a computed constant, so it is built in
 // rather than carried by the MRA. Two readers -> two copies.
 
-jtframe_prom #( .AW(8),
+jtnemsis_prom_mlab #( .AW(8),
 	.SIMHEX("prom_vol.hex"), .SYNHEX("prom_vol.hex")) u_wav1_vol_rom(
 	.clk     ( clk                ),
 	.cen     ( 1'b1               ),
@@ -182,7 +182,7 @@ jtframe_prom #( .AW(8),
 	.q       ( wav1_vol_data      )
 );
 
-jtframe_prom #( .AW(8),
+jtnemsis_prom_mlab #( .AW(8),
 	.SIMHEX("prom_vol.hex"), .SYNHEX("prom_vol.hex")) u_wav2_vol_rom(
 	.clk     ( clk                ),
 	.cen     ( 1'b1               ),

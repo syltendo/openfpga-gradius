@@ -25,7 +25,9 @@ module jtframe_ram #(parameter DW=8, AW=10,
         VERBOSE_OFFSET=0,   // value added to the address when displaying
         CEN_RD=0,
         LATCH_IN=0,         // latch: inputs; adds one clock cycle
-        LATCH_OUT=0         // latch: outputs; adds one clock cycle
+        LATCH_OUT=0,        // latch: outputs; adds one clock cycle
+        DEPTH=0             // 0 = 2**AW entries; set for a shallower RAM
+                            // than the address width (saves M10K blocks)
 )(
     input   clk,
     input   cen /* direct_enable */,
@@ -35,7 +37,8 @@ module jtframe_ram #(parameter DW=8, AW=10,
     output  [DW-1:0] q
 );
 
-(* ramstyle = "no_rw_check" *) reg [DW-1:0] mem[0:(2**AW)-1];
+localparam MEM_DEPTH = DEPTH!=0 ? DEPTH : (2**AW);
+(* ramstyle = "no_rw_check" *) reg [DW-1:0] mem[0:MEM_DEPTH-1];
 
 wire [DW-1:0] data_m;
 wire [AW-1:0] addr_m;

@@ -566,6 +566,17 @@ jtframe_pocket_audio audio(
             cr_oen=1,   cr_wen=1;
 `endif
 
+`ifdef JTFRAME_NO_ANAVIDEO
+// Core declares no analog dock output: skip the analog video
+// block (and its scan2x line buffer) to save M10K blocks.
+assign cart3_vid = 8'd0;
+assign cart2_vid = 8'd0;
+assign cart1_vid = 5'd0;
+assign cart1_vdir = 1'b0;
+assign cart2_vdir = 1'b0;
+assign cart3_vdir = 1'b0;
+assign yc_vid = 24'd0;
+`else
 jtframe_pocket_anavideo #(.COLORW(COLORW)) u_analogvideo (
     .rst        ( rst          ),
     .clk        ( clk_sys      ),
@@ -590,5 +601,6 @@ jtframe_pocket_anavideo #(.COLORW(COLORW)) u_analogvideo (
     .cart3_vdir ( cart3_vdir   ),
     .yc_vid     ( yc_vid       )
 );
+`endif
 
 endmodule

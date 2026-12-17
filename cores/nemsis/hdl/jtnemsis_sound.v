@@ -80,7 +80,7 @@ module jtnemsis_sound(
 wire        cpu_rst_n, cpu_int_n, cpu_rfsh_n, cpu_mreq_n, cpu_iorq_n, cpu_rd_n, cpu_wr_n;
 wire [15:0] cpu_addr;
 reg  [ 7:0] cpu_data_in;
-wire [ 7:0] cpu_data_out, cpu_ram_data, ay7_data, ay8_data, data_ff_out;
+wire [ 7:0] cpu_data_out, ay7_data, ay8_data, data_ff_out;
 reg         rom_ce_n, ram_cs, k5289_ld1, k5289_ld2, k5289_tg1, k5289_tg2;
 reg         ay7_sel_n, ay8_sel_n, filter_ff_clk, data_oc_n;
 reg  [ 7:0] clk_div_cnt;
@@ -111,9 +111,13 @@ assign ay7_bc1  = ~|{ay7_sel_n, cpu_addr[10]};
 assign ay8_bdir = ~|{ay8_sel_n, cpu_addr[7]};
 assign ay8_bc1  = ~|{ay8_sel_n, cpu_addr[8]};
 assign ram_we = ~ram_cs & ~cpu_wr_n;
-assign sram_addr  = cpu_addr[13:0];
+// The Nemesis private 2kB sound RAM lives in the low 2kB of the JP
+// shared RAM: the two boards never use both at once, and the 68k
+// side of the shared RAM is idle in Nemesis mode. This saves the
+// separate audio RAM (M10K budget for the JP board mode).
+assign sram_addr  = jp_mode ? cpu_addr[13:0] : {3'b0, cpu_addr[10:0]};
 assign sram_din   = cpu_data_out;
-assign sram_we    = jp_mode & ram_we;
+assign sram_we    = ram_we;
 assign cpu_irq_clear = ~&{cpu_rst_n, cpu_iorq_n};
 assign filter_addr = {cpu_addr[12], cpu_addr[11]};
 assign {rc47_en, rc33_en} = filter_control;
@@ -152,8 +156,7 @@ end
 always @(*) begin
     case (1'b1)
         ~rom_ce_n:             cpu_data_in = z80_data;
-        ~ram_cs && ~cpu_rd_n:  cpu_data_in = jp_mode ? sram_q
-                                                     : cpu_ram_data;
+        ~ram_cs && ~cpu_rd_n:  cpu_data_in = sram_q;
         ~ay7_bdir && ay7_bc1:  cpu_data_in = ay7_data;
         ~ay8_bdir && ay8_bc1:  cpu_data_in = ay8_data;
         ~data_oc_n:            cpu_data_in = data_ff_out;
@@ -168,16 +171,7 @@ always @(posedge clk) begin
     end
 end
 
-// JTFRAME channel RAM, K5289, and PSG instances.
-jtframe_ram #(.AW(11)) u_audio_cpu_ram(
-    .clk  (clk),
-    .cen  (cpu_cen),
-    .addr (cpu_addr[10:0]),
-    .data (cpu_data_out),
-    .we   (ram_we & ~jp_mode),
-    .q    (cpu_ram_data)
-);
-
+// K5289 and PSG instances. (Sound CPU RAM: see sram overlay above.)
 jtnemsis_k5289 u_k5289(
     .rst_n    (cpu_rst_n),
     .clk      (clk),

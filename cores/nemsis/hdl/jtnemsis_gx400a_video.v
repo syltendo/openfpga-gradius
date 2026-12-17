@@ -894,7 +894,7 @@ jtframe_ff #( .W( 8 ), .EDGE_RESET( 1'b1 ) ) u_obj_din_ff(
 
 // ** 2k x 8bit Static RAM **
 // ** [2128] @ 16G         **
-jtframe_ram #(
+jtnemsis_ram_mlab #(
 	.AW(11)
 )
 u_obj_table(
@@ -983,18 +983,41 @@ jtframe_ff #( .W( 32 ), .EDGE_RESET( 1'b1 ) ) u_obj_buffer_ras_cas_ff(
     .sigedge ( obj_buff_cas_edge_32 )
 );
 
+// Object buffers, trimmed to the lines that can be displayed.
+// Buffer address is {frame parity, y[7:0], x[6:0]}. The screen
+// counter runs y=15..238 for the 224 visible lines; with flip the
+// display reads y^0xff, i.e. 17..240. Drawing writes the same y
+// space. Lines outside 15..240 are never displayed, so only those
+// 226 lines are stored: index = parity*226*128 + (y-15)*128 + x,
+// depth 57856 instead of 65536 (saves 7 M10K blocks per buffer,
+// needed to fit the JP board RAMs). Writes outside the stored
+// range are dropped; reads there are clamped and invisible.
+function [16:0] objbuf_index; // {in_range, index[15:0]}
+    input [15:0] addr;
+    reg [7:0] y;
+    begin
+        y = addr[14:7];
+        objbuf_index = { (y >= 8'd15) && (y <= 8'd240),
+                         addr - 16'd1920 - (addr[15] ? 16'd3840 : 16'd0) };
+    end
+endfunction
+
+wire [16:0] obj_buff_a_idx = objbuf_index(obj_buff_a_addr_cas_ed);
+wire [16:0] obj_buff_b_idx = objbuf_index(obj_buff_b_addr_cas_ed);
+
 // ** 8 x 64k x 1bit Dynamic RAM              **
 // ** [4164] @ 2A, 2B, 6A, 6B, 4A, 4B, 7A, 7B **
 // evenbuff
 jtframe_ram #(
-	.AW( 16 )
+	.AW( 16 ),
+	.DEPTH( 57856 )
 )
 obj_buffer_a(
 	.clk  ( clk                 ),
 	.cen  ( 1'b1                   ),
 	.data ( obj_buff_a_din         ),
-	.addr ( obj_buff_a_addr_cas_ed ),
-	.we   ( obj_buffer_we_n       ),
+	.addr ( obj_buff_a_idx[16] ? obj_buff_a_idx[15:0] : 16'd0 ),
+	.we   ( obj_buffer_we_n & obj_buff_a_idx[16] ),
 	.q    ( obj_buff_a_dout        )
 );
 
@@ -1002,14 +1025,15 @@ obj_buffer_a(
 // ** [4164] @ 1H–8H             **
 // oddbuff
 jtframe_ram #(
-	.AW( 16 )
+	.AW( 16 ),
+	.DEPTH( 57856 )
 )
 obj_buffer_b(
 	.clk  ( clk                 ),
 	.cen  ( 1'b1                   ),
 	.data ( obj_buff_b_din         ),
-	.addr ( obj_buff_b_addr_cas_ed ),
-	.we   ( obj_buffer_we_n       ),
+	.addr ( obj_buff_b_idx[16] ? obj_buff_b_idx[15:0] : 16'd0 ),
+	.we   ( obj_buffer_we_n & obj_buff_b_idx[16] ),
 	.q    ( obj_buff_b_dout        )
 );
 
