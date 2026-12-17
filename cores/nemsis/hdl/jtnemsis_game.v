@@ -100,6 +100,28 @@ always @(posedge clk or posedge rst) begin
 	else if( pxl_cen ) color_source_rgb <= color_source;
 end
 
+// JP board reset sequencing: stretch the internal reset and clear
+// the sound shared RAM in JP mode so a warm reset (DIP/setting
+// change) boots like a cold launch. See jtnemsis_jp_reset.v.
+wire        rst_int;
+wire        sram_clr;
+wire [13:0] sram_clr_addr;
+
+jtnemsis_jp_reset u_jp_reset(
+	.clk           ( clk           ),
+	.rst           ( rst           ),
+	.jp_mode       ( jp_mode       ),
+	.rst_int       ( rst_int       ),
+	.sram_clr      ( sram_clr      ),
+	.sram_clr_addr ( sram_clr_addr )
+);
+
+// Shared RAM Z80-side port, muxed to the clear engine while the
+// JP reset is held (the Z80 is in reset then and cannot use it).
+wire [13:0] main_sram_addr = sram_clr ? sram_clr_addr : snd_sram_addr;
+wire [ 7:0] main_sram_din  = sram_clr ? 8'd0          : snd_sram_din;
+wire        main_sram_we   = sram_clr ? 1'b1          : snd_sram_we;
+
 // ---------------------------------------------------------------------------
 // Clock enables. The generator derives 9.216MHz CPU, 6.144MHz pixel, and
 // 3.579545MHz audio timing from the 49.152MHz base clock. The original
@@ -198,7 +220,7 @@ jtnemsis_prom_mlab #( .AW(8),
 // ---------------------------------------------------------------------------
 
 jtnemsis_main u_main(
-	.rst                 ( rst              ),
+	.rst                 ( rst_int          ),
 	.clk                 ( clk              ),
 	.pxl_cen             ( pxl_cen          ),
 	.cen_9               ( cen_9            ),
@@ -233,9 +255,9 @@ jtnemsis_main u_main(
 	.tail_data           ( tail_data        ),
 	.tail_ok             ( tail_ok          ),
 
-	.sram2_addr          ( snd_sram_addr    ),
-	.sram2_din           ( snd_sram_din     ),
-	.sram2_we            ( snd_sram_we      ),
+	.sram2_addr          ( main_sram_addr   ),
+	.sram2_din           ( main_sram_din    ),
+	.sram2_we            ( main_sram_we     ),
 	.sram2_q             ( snd_sram_q       ),
 	.ioctl_addr          ( ioctl_addr[3:0]  ),
 	`ifdef JTFRAME_IOCTL_RD
@@ -277,7 +299,7 @@ jtnemsis_main u_main(
 // Capture the source tag at the same pixel enable as main's palette RGB
 // register. Colmix delays it one master clock alongside the measured LUT.
 jtnemsis_colmix u_colmix(
-	.rst      ( rst              ),
+	.rst      ( rst_int          ),
 	.clk      ( clk              ),
 	.pxl_cen  ( pxl_cen          ),
 	.source   ( color_source_rgb ),
@@ -300,7 +322,7 @@ jtnemsis_colmix u_colmix(
 
 jtnemsis_gx400a_video u_video(
 	.clk                  ( clk                  ),
-	.rst                  ( rst                  ),
+	.rst                  ( rst_int              ),
 	.pxl_cen              ( pxl_cen              ),
 	.pxl_cenb             ( pxl_cenb             ),
 	.clk6                 ( clk6                 ),
@@ -379,7 +401,7 @@ jtnemsis_sound u_sound(
 	.cen_1p7          ( cen_1p7           ),
 	.audio_div_cen    ( audio_div_cen     ),
 
-	.rst              ( rst               ),
+	.rst              ( rst_int           ),
 	.main_db          ( sound_db          ),
 	.data_n           ( data_n            ),
 	.sound_on_n       ( sound_on_n        ),
