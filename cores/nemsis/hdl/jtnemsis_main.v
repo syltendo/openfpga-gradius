@@ -74,12 +74,10 @@ module jtnemsis_main
 
     // JP sound shared RAM (16kB), Z80-side port of the dual-port
     // RAMs below, wired through the game shell to the sound module.
-    input  [12:0] sram2_addr,
+    input  [13:0] sram2_addr,
     input  [ 7:0] sram2_din,
-    input         sram2_we_hi,
-    input         sram2_we_lo,
-    output [ 7:0] sram2_q_hi,
-    output [ 7:0] sram2_q_lo,
+    input         sram2_we,
+    output [ 7:0] sram2_q,
 
     output        sound_on_n,
     output        data_n,
@@ -150,7 +148,7 @@ wire        prom_cs_n, ram_cs_n, chara, excs_n, pre_ram_cs_n,
             afe_n, input_mux_g_n, dip1_g_n, dip2_g_n,
             sram_cs_n, data_cs_n, test_g_n;
 wire        sram_lo_we, sram_hi_we, addon_cs_n, addon_lo_we, addon_hi_we;
-wire [ 7:0] sram_hi_dout, sram_lo_dout, addon_hi_dout, addon_lo_dout;
+wire [ 7:0] addon_hi_dout, addon_lo_dout;
 wire        tail_sel;
 reg         reg_ram_cs;
 wire        u11k_mmr_cs, u13j_mmr_cs;
@@ -334,25 +332,35 @@ always @(*) begin
     endcase
 end
 
-// Start Stage is Nemesis-only for now: the JP program keeps its
-// variables in program/addon RAM at different addresses, and its
-// trigger set has not been derived yet, so the setting is inert in
-// JP mode rather than guessed.
+// The JP program keeps the same variables at the same offsets in
+// the GX456 addon work RAM (in-game flag 0x70042, area index word
+// 0x702cc, load parameters 0x702c1 / 0x702d0, state byte 0x70005),
+// with the same stage areas and preload parameters (boundary table
+// at JP program 0x174ea: 1, 5, 8, 11, 15, 18, 21), verified in
+// 68000 simulation of the JP ROM. So the same substitution runs on
+// addon RAM writes in JP mode.
 wire ram_wr = &{ ~ram_cs_n, ~rnw } & ~jp_mode;
-wire arm_wr = ram_wr & ~lds_n & cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd1;
-wire area_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30166 & cpu_dout == 16'd1;
+wire addon_wr = &{ ~addon_cs_n, ~rnw } & jp_mode;
+wire arm_wr = (ram_wr   & ~lds_n & cpu_addr == 23'h30021 |
+               addon_wr & ~lds_n & cpu_addr == 23'h38021) & cpu_dout[7:0] == 8'd1;
+wire area_wr = (ram_wr   & cpu_addr == 23'h30166 |
+                addon_wr & cpu_addr == 23'h38166) & ~uds_n & ~lds_n & cpu_dout == 16'd1;
 // Area 0 load parameter writes (ROM 0x7a40 / 0x7a6a), which happen
 // after arming and before the area increment: 0x602c1 byte = 1 and
 // 0x602d0 word = 4 are the stock stage 1 preload parameters.
-wire c1_wr = ram_wr & ~lds_n & cpu_addr == 23'h30160 & cpu_dout[7:0] == 8'd1;
-wire d0_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30168 & cpu_dout == 16'd4;
+wire c1_wr = (ram_wr   & cpu_addr == 23'h30160 |
+              addon_wr & cpu_addr == 23'h38160) & ~lds_n & cpu_dout[7:0] == 8'd1;
+wire d0_wr = (ram_wr   & cpu_addr == 23'h30168 |
+              addon_wr & cpu_addr == 23'h38168) & ~uds_n & ~lds_n & cpu_dout == 16'd4;
 // Disarm once gameplay is reached (state byte 0x60005 >= 4) or the
 // in-game flag is cleared, so a continue that respawns at its
 // checkpoint without the area increment cannot leave the
 // substitution armed into normal play (e.g. the area 26 -> 1 loop).
-wire disarm_wr = ram_wr & ~lds_n &
-    ( (cpu_addr == 23'h30002 & cpu_dout[7:0] >= 8'd4) |
-      (cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd0) );
+wire disarm_wr = ~lds_n &
+    ( (ram_wr   & ((cpu_addr == 23'h30002 & cpu_dout[7:0] >= 8'd4) |
+                   (cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd0))) |
+      (addon_wr & ((cpu_addr == 23'h38002 & cpu_dout[7:0] >= 8'd4) |
+                   (cpu_addr == 23'h38021 & cpu_dout[7:0] == 8'd0))) );
 
 reg stage_armed;
 reg stage_sub_hold;
@@ -384,6 +392,7 @@ wire [15:0] ram_din = stage_sub            ? { 11'd0, start_area } :
                       stage_armed & c1_wr  ? { cpu_dout[15:8], 7'd0, start_c1 } :
                       stage_armed & d0_wr  ? { 8'd0, start_d0 } :
                                              cpu_dout;
+wire [15:0] addon_din = ram_din;   // same substitution, JP addon RAM
 
 assign input_mux_sel = cpu_addr[2:1];
 
@@ -462,7 +471,7 @@ always @(*) begin
 		prom_cs_n:      cpu_din = main_data;
 		data_cs_n:      cpu_din = tail_sel ? tail_data : main_data;
 		ram_cs_n:       cpu_din = { ram_hi_dout, ram_lo_dout };
-		sram_cs_n:      cpu_din = { sram_hi_dout, sram_lo_dout };
+		sram_cs_n:      cpu_din = { 8'h00, sram_dout };
 		addon_cs_n:     cpu_din = { addon_hi_dout, addon_lo_dout };
 		color_ram:      cpu_din = pal_cpu_dout;
 		dip1_g_n:       cpu_din = { 8'h00, dipsw[7:0] };
@@ -472,7 +481,9 @@ always @(*) begin
 		u11k_g_n:       cpu_din = { 8'h00, u11k_out };
 		u13j_g_n:       cpu_din = { 8'h00, u13j_out };
 		video_cs_n:     cpu_din = video_din;
-		default:        cpu_din = 16'hffff;
+		default:        cpu_din = jp_mode & cpu_addr[23:12] == 12'h05d
+		                        ? 16'h0000   // 0x5d000 sound status, bit 0 clear
+		                        : 16'hffff;
 	endcase
 end
 
@@ -537,8 +548,27 @@ end
 
 // ** 10–Line to 4-Line Priority Encoder **
 // ** [LS147] @ 16F                      **
+// JP board IRQ4: the GX400 BIOS copies maindata chunks into program
+// RAM from the IRQ4 handler (vector 0x70), one 128-byte chunk per
+// interrupt, gated by latch bit u13j_q7 (written at 0x5e00e). The
+// stock Nemesis board never raises IRQ4. MAME fires it at scanline
+// 120; the falling edge of vblank (start of active display) is the
+// closest existing timing signal and the copy timing is not
+// critical. The handler clears the enable bit on entry and
+// re-enables it while chunks remain, which clears the request.
+reg vblank_d, irq4_req;
+always @(posedge clk) begin
+    vblank_d <= vblank;
+    if( rst | ~jp_mode | ~u13j_out[7] )
+        irq4_req <= 1'b0;
+    else if( vblank_d & ~vblank )
+        irq4_req <= 1'b1;
+end
+
 always @(*) begin
-	if( ~u16f_d2 & dip_pause )
+	if( irq4_req & dip_pause )
+		ipl_n = 3'b011;
+	else if( ~u16f_d2 & dip_pause )
 		ipl_n = 3'b101;
 	else if( ~u16f_d1 & dip_pause )
 		ipl_n = 3'b110;
@@ -703,7 +733,7 @@ jtframe_ram #( .AW(13) ) u_addon_lo(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[13:1]               ),
-	.data   ( cpu_dout[ 7:0]               ),
+	.data   ( addon_din[ 7:0]              ),
 	.we     ( addon_lo_we ),
 	.q      ( addon_lo_dout                )
 );
@@ -712,39 +742,28 @@ jtframe_ram #( .AW(13) ) u_addon_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[13:1]               ),
-	.data   ( cpu_dout[15:8]               ),
+	.data   ( addon_din[15:8]              ),
 	.we     ( addon_hi_we ),
 	.q      ( addon_hi_dout                )
 );
 
-// JP sound shared RAM: 16kB as two byte-wide dual-port RAMs. Port 0
-// is the 68k side (this module), port 1 is the Z80 side (sound
-// module, wired in the game shell). 68k word W holds Z80 bytes 2W
-// (hi) and 2W+1 (lo).
-jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_hi(
-	.clk0   ( clk            ),
-	.data0  ( cpu_dout[15:8] ),
-	.addr0  ( cpu_addr[13:1] ),
-	.we0    ( sram_hi_we     ),
-	.q0     ( sram_hi_dout   ),
-	.clk1   ( clk            ),
-	.data1  ( sram2_din      ),
-	.addr1  ( sram2_addr     ),
-	.we1    ( sram2_we_hi    ),
-	.q1     ( sram2_q_hi     )
-);
-
-jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_lo(
+// JP sound shared RAM, 16kB byte-wide dual-port. Hardware mapping
+// (MAME sound_sharedram_word_r/w): 68k word W at 0x20000+2W holds
+// Z80 byte W in its low byte; the high byte is not stored. The JP
+// program uploads sound data with movep to odd addresses, which
+// only lands correctly under this mapping.
+wire [7:0] sram_dout;
+jtframe_dual_ram #( .AW(14), .DW(8) ) u_sram(
 	.clk0   ( clk            ),
 	.data0  ( cpu_dout[ 7:0] ),
-	.addr0  ( cpu_addr[13:1] ),
+	.addr0  ( cpu_addr[14:1] ),
 	.we0    ( sram_lo_we     ),
-	.q0     ( sram_lo_dout   ),
+	.q0     ( sram_dout      ),
 	.clk1   ( clk            ),
 	.data1  ( sram2_din      ),
 	.addr1  ( sram2_addr     ),
-	.we1    ( sram2_we_lo    ),
-	.q1     ( sram2_q_lo     )
+	.we1    ( sram2_we       ),
+	.q1     ( sram2_q        )
 );
 
 `else

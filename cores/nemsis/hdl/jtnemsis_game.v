@@ -55,9 +55,9 @@ wire [ 7:0] prog_addr_wave1, prog_addr_wave2;
 wire        prom_a01_we, prom_a02_we;
 wire [18:1] req_main_addr;
 wire        req_main_cs;
-wire [12:0] snd_sram_addr;
-wire [ 7:0] snd_sram_din, snd_sram_q_hi, snd_sram_q_lo;
-wire        snd_sram_we_hi, snd_sram_we_lo;
+wire [13:0] snd_sram_addr;
+wire [ 7:0] snd_sram_din, snd_sram_q;
+wire        snd_sram_we;
 
 // JP board mode, auto-detected from the ROM download: only the JP
 // .rom reaches offset 0x50000 (Nemesis ends at 0x44200). Cleared at
@@ -232,10 +232,8 @@ jtnemsis_main u_main(
 
 	.sram2_addr          ( snd_sram_addr    ),
 	.sram2_din           ( snd_sram_din     ),
-	.sram2_we_hi         ( snd_sram_we_hi   ),
-	.sram2_we_lo         ( snd_sram_we_lo   ),
-	.sram2_q_hi          ( snd_sram_q_hi    ),
-	.sram2_q_lo          ( snd_sram_q_lo    ),
+	.sram2_we            ( snd_sram_we      ),
+	.sram2_q             ( snd_sram_q       ),
 	.ioctl_addr          ( ioctl_addr[3:0]  ),
 	`ifdef JTFRAME_IOCTL_RD
 	.ioctl_din           ( ioctl_din        ),
@@ -384,12 +382,11 @@ jtnemsis_sound u_sound(
 	.sound_on_n       ( sound_on_n        ),
 
 	.jp_mode          ( jp_mode           ),
+	.vblank           ( vblank            ),
 	.sram_addr        ( snd_sram_addr     ),
 	.sram_din         ( snd_sram_din      ),
-	.sram_we_hi       ( snd_sram_we_hi    ),
-	.sram_we_lo       ( snd_sram_we_lo    ),
-	.sram_q_hi        ( snd_sram_q_hi     ),
-	.sram_q_lo        ( snd_sram_q_lo     ),
+	.sram_we          ( snd_sram_we       ),
+	.sram_q           ( snd_sram_q        ),
 
 	.z80_cs           ( audio_cs          ),
 	.z80_addr         ( audio_addr        ),

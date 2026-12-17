@@ -44,12 +44,11 @@ module jtnemsis_sound(
     // 0x4000-0x7fff shared with the 68k, instead of the Nemesis
     // 16kB ROM and private 2kB RAM.
     input         jp_mode,
-    output [12:0] sram_addr,
+    input         vblank,
+    output [13:0] sram_addr,
     output [ 7:0] sram_din,
-    output        sram_we_hi,
-    output        sram_we_lo,
-    input  [ 7:0] sram_q_hi,
-    input  [ 7:0] sram_q_lo,
+    output        sram_we,
+    input  [ 7:0] sram_q,
 
     output        z80_cs,
     output [13:0] z80_addr,
@@ -112,10 +111,9 @@ assign ay7_bc1  = ~|{ay7_sel_n, cpu_addr[10]};
 assign ay8_bdir = ~|{ay8_sel_n, cpu_addr[7]};
 assign ay8_bc1  = ~|{ay8_sel_n, cpu_addr[8]};
 assign ram_we = ~ram_cs & ~cpu_wr_n;
-assign sram_addr  = cpu_addr[13:1];
+assign sram_addr  = cpu_addr[13:0];
 assign sram_din   = cpu_data_out;
-assign sram_we_hi = jp_mode & ram_we & ~cpu_addr[0];
-assign sram_we_lo = jp_mode & ram_we &  cpu_addr[0];
+assign sram_we    = jp_mode & ram_we;
 assign cpu_irq_clear = ~&{cpu_rst_n, cpu_iorq_n};
 assign filter_addr = {cpu_addr[12], cpu_addr[11]};
 assign {rc47_en, rc33_en} = filter_control;
@@ -154,7 +152,7 @@ end
 always @(*) begin
     case (1'b1)
         ~rom_ce_n:             cpu_data_in = z80_data;
-        ~ram_cs && ~cpu_rd_n:  cpu_data_in = jp_mode ? (cpu_addr[0] ? sram_q_lo : sram_q_hi)
+        ~ram_cs && ~cpu_rd_n:  cpu_data_in = jp_mode ? sram_q
                                                      : cpu_ram_data;
         ~ay7_bdir && ay7_bc1:  cpu_data_in = ay7_data;
         ~ay8_bdir && ay8_bc1:  cpu_data_in = ay8_data;
@@ -284,7 +282,7 @@ T80s u_audio_cpu(
     .INT_n   (cpu_int_n),
     .IORQ_n  (cpu_iorq_n),
     .RESET_n (cpu_rst_n),
-    .NMI_n   (1'b1),
+    .NMI_n   (~(jp_mode & vblank)),   // GX400: vblank NMI to sound CPU
     .BUSRQ_n (1'b1),
     .WAIT_n  (1'b1),
     .BUSAK_n (),
@@ -305,10 +303,9 @@ T80s u_audio_cpu(
 
 assign z80_cs        = 1'b0;
 assign z80_addr      = 14'd0;
-assign sram_addr     = 13'd0;
+assign sram_addr     = 14'd0;
 assign sram_din      = 8'd0;
-assign sram_we_hi    = 1'b0;
-assign sram_we_lo    = 1'b0;
+assign sram_we       = 1'b0;
 assign wav1_addr     = 8'd0;
 assign wav1_vol_addr = 8'd0;
 assign wav2_addr     = 8'd0;
