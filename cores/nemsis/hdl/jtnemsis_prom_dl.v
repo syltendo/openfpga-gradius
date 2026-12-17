@@ -56,11 +56,13 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //       released, a copy engine reads the 512 PROM bytes back over
 //       the tail bus (bank-1 word 0x2000.., idle in Nemesis mode)
 //       and writes both PROMs. jtframe_dwnld stores even file bytes
-//       in the SDRAM high byte and odd bytes in the low byte
-//       (SWAB=1, big-endian 68000 order: prog_mask 2'b01 for even
-//       offsets drives {DQMH,DQML} so only the high lane is
-//       written), so word i holds PROM bytes 2i (high) and 2i+1
-//       (low); only the low nibble of each byte is kept, as with
+//       in the SDRAM low byte and odd bytes in the high byte
+//       (SWAB=1: prog_mask = (addr[0]^1) ? 2'b10 : 2'b01 drives
+//       {DQMH,DQML}, so an even offset masks the high lane and
+//       writes the low one; this is also why the MRA pre-swaps
+//       68000 words with reverse=true), so word i holds PROM bytes
+//       2i (low) and 2i+1 (high); only the low nibble of each byte
+//       is kept, as with
 //       the prom_we capture. Any further download activity re-arms
 //       the copy, so a pass that starts during a mid-download gap
 //       is always followed by a final one.
@@ -194,8 +196,8 @@ assign tail_cs   = cp_active ? (cp_state == CP_REQ) : main_tail_cs;
 // same time (copy is Nemesis-only), but mux on cp_active anyway.
 wire        cp_wr   = cp_state == CP_LO | cp_state == CP_HI;
 wire [ 7:0] cp_addr = { cp_idx[6:0], cp_state == CP_HI };
-wire [ 3:0] cp_data = cp_state == CP_HI ? cp_word[ 3:0]
-                                        : cp_word[11:8];
+wire [ 3:0] cp_data = cp_state == CP_HI ? cp_word[11:8]
+                                        : cp_word[ 3:0];
 
 assign wav1_wr_addr = cp_active ? cp_addr : prog_addr[7:0];
 assign wav2_wr_addr = cp_active ? cp_addr : prog_addr[7:0];
