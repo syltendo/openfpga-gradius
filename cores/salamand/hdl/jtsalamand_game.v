@@ -80,16 +80,10 @@ assign st_dout = status_data;
 //    stretch below, so the program re-samples at init no matter when
 //    PocketOS writes. A write during reset needs no extra pulse: the
 //    sample happens after reset falls.
-// DIAGNOSTIC BUILD (2026-12-17): force Service Mode + Free Play +
-// Demo Sounds On in HDL, ignoring the PocketOS DIP word entirely.
-// Hardware still showed every DIP observable dead after the defaults +
-// reset-on-change fix, so this splits the fault: IO TEST on screen
-// proves the downstream DIP->IN0->program path and the installed
-// bitstream identity, and puts the fault in the PocketOS interact ->
-// MMR write path; no IO TEST puts it downstream. IO TEST also shows
-// coin/start/direction bits live. Revert to the line below after.
-//wire [23:0] dipsw_eff = dipsw == 32'hffff_ffff ? 24'h1742ff : dipsw[23:0];
-wire [23:0] dipsw_eff = 24'h1342f0;
+// Diagnostic forcing removed 2026-12-17: the fault was downstream in
+// jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
+// mux), not in the PocketOS DIP write path.
+wire [23:0] dipsw_eff = dipsw == 32'hffff_ffff ? 24'h1742ff : dipsw[23:0];
 reg  [23:0] dipsw_prev = 24'h1742ff;
 wire        dip_changed = dipsw_eff != dipsw_prev;
 

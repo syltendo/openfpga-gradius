@@ -291,14 +291,22 @@ end
 assign dipsw1_rd = io0_cs & ( cpu_addr[2:1] == 2'd1 );
 assign io1_rd = io1_cs;
 
+// NOTE: dipsw1_rd / io1_rd are active-HIGH, unlike the _n chip selects
+// above them. They must not sit in the case(1'b0) mux as-is: that mux
+// matches the first signal that is 0, so an active-high read strobe
+// matched precisely when it was NOT selected, and every IN0/IN1/DSW
+// read returned dipsw[7:0] (DSW0 read returned in1). That was the
+// root cause of dead DIP settings, dead coin/start and silent attract
+// on hardware, proven by the full-sim IO-read log (din=fff0 for IN0
+// while in0=60). Invert them into the mux instead.
 always @(*) begin
 	case( 1'b0 )
 		rom_cs_n:       cpu_din = main_data;
 		workram_cs_n:   cpu_din = { ram_hi_dout, ram_lo_dout };
 		palram_cs_n:    cpu_din = { 8'hff, cpu_addr[1] ? pal_cpu_dout[7:0] : pal_cpu_dout[15:8] };
 		video_cs_n:     cpu_din = video_din;
-		dipsw1_rd:      cpu_din = { 8'hff, dipsw[7:0] };
-		io1_rd:         cpu_din = { 8'hff, io_byte };
+		~dipsw1_rd:     cpu_din = { 8'hff, dipsw[7:0] };
+		~io1_rd:        cpu_din = { 8'hff, io_byte };
 		default:        cpu_din = 16'hffff;
 	endcase
 end
