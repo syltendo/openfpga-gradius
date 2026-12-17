@@ -116,8 +116,15 @@ wire       btn3    = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force J
 // under dipsw[10] and passed cab_1p[1] uninverted, which left coin dead
 // on hardware and start 2P permanently pressed. joystick1[7] is the
 // explicit Coin button (Y, input.json id 3) OR-ed into coin slot 1 so
-// coining does not depend on knowing Select is the coin button.
-assign in0 = { dipsw[18], dipsw[17], dipsw[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] | ~joystick1[7] };
+// coining does not depend on knowing Select is the coin button. Coin and
+// Start are also named remappable commands in input.json (Coin id 3 on Y,
+// Start id 4 on pad_btn_start, which PocketOS remaps onto cont[15] and
+// therefore onto cab_1p[0]). In 2-button layout joystick1[6] (X) is
+// otherwise unused, so it coins too -- a second, independent coin path
+// (and a diagnostic: if X coins but Y/Select do not, the fault is in the
+// Y/Select route, not in the game's coin polling).
+assign in0 = { dipsw[18], dipsw[17], dipsw[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1],
+               ~coin[0] | ~joystick1[7] | (~btn3 & ~joystick1[6]) };
 assign in1 = { dipsw[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 
