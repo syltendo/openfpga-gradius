@@ -63,6 +63,29 @@ assign preLVBL     = ~vblank;
 assign st_dout = status_data;
 `endif
 
+// Effective DIP word. The program samples the DIPs exactly once, in
+// its boot init (jsr $978 reads DSW0/DSW1/IN0/IN1 and stores inverted
+// copies; service flag, flip flag, demo-sounds flag and coinage all
+// come from that single sample). On hardware every Core Settings DIP
+// appeared dead -- Service Mode, Flip Screen, Demo Sounds (attract
+// silent) and Free Play alike -- which is what a DIP word arriving
+// after that sample, or never arriving, produces. The shell DIP
+// register resets to all-ones and only changes when PocketOS writes
+// the interact MMR, so:
+//  - all-ones means PocketOS has not written yet: present the MAME
+//    defaults (DSW0=FF 1 coin/1 credit, DSW1=42 demo sounds on,
+//    SW3=17 flip off/service normal/upright/2-button) instead of a
+//    word that reads as demo off + 3-button layout;
+//  - any later change of the effective word pulses the warm-reset
+//    stretch below, so the program re-samples at init no matter when
+//    PocketOS writes. A write during reset needs no extra pulse: the
+//    sample happens after reset falls.
+wire [23:0] dipsw_eff = dipsw == 32'hffff_ffff ? 24'h1742ff : dipsw[23:0];
+reg  [23:0] dipsw_prev = 24'h1742ff;
+wire        dip_changed = dipsw_eff != dipsw_prev;
+
+always @(posedge clk) dipsw_prev <= dipsw_eff;
+
 // Warm-reset stretching, same lesson as the Gradius JP board: a DIP
 // change in Core Settings only pulses the shell reset briefly, and the
 // game samples the SW3 bits (flip screen, service mode) at boot. On
@@ -77,7 +100,7 @@ reg        rst_stretch     = 1'b0;
 wire       rst_int         = rst | rst_stretch;
 
 always @(posedge clk) begin
-	if( rst ) begin
+	if( rst || (dip_changed && !rst_int) ) begin
 		rst_stretch_cnt <= 19'h7ffff;
 		rst_stretch     <= 1'b1;
 	end else if( rst_stretch ) begin
@@ -132,7 +155,7 @@ jtsala_gx400_cen u_cen(
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
-wire       btn3    = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
+wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
 // Coin/start exactly as the working Nemesis core wires them (active-low
 // shell lines inverted into the active-high IN0 byte): coin[0] is Pocket
@@ -148,9 +171,9 @@ wire       btn3    = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force J
 // otherwise unused, so it coins too -- a second, independent coin path
 // (and a diagnostic: if X coins but Y/Select do not, the fault is in the
 // Y/Select route, not in the game's coin polling).
-assign in0 = { dipsw[18], dipsw[17], dipsw[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1],
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1],
                ~coin[0] | ~joystick1[7] | (~btn3 & ~joystick1[6]) };
-assign in1 = { dipsw[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
+assign in1 = { dipsw_eff[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 
 // ---------------------------------------------------------------------------
@@ -209,7 +232,7 @@ jtsala_main u_main(
 	.in0                 ( in0              ),
 	.in1                 ( in1              ),
 	.in2                 ( in2              ),
-	.dipsw               ( dipsw[23:0]      ),
+	.dipsw               ( dipsw_eff         ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
 	.st_dout             ( st_main          )
