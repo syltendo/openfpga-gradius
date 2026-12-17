@@ -53,10 +53,33 @@ module jtnemsis_main
     output        vcs1,
     output        vzcs,
 
-    output [17:1] main_addr,
+    // Gradius Pocket addition: JP board mode (Japanese Gradius ROM
+    // version on GX400 + GX456 addon board), auto-detected from the
+    // downloaded ROM size in the game shell. Low = Nemesis board,
+    // behavior identical to the stock core.
+    input         jp_mode,
+
+    output [18:1] main_addr,
     output        main_cs,      // Active high SDRAM request.
     input  [15:0] main_data,
     input         main_ok,
+
+    // JP maindata tail (last 64kB) lives in SDRAM bank 1, past the
+    // audio ROM, because the download map keeps the Nemesis offsets
+    // so existing nemesis.rom files stay valid. Second bus on bank 1.
+    output [16:1] tail_addr,
+    output        tail_cs,
+    input  [15:0] tail_data,
+    input         tail_ok,
+
+    // JP sound shared RAM (16kB), Z80-side port of the dual-port
+    // RAMs below, wired through the game shell to the sound module.
+    input  [12:0] sram2_addr,
+    input  [ 7:0] sram2_din,
+    input         sram2_we_hi,
+    input         sram2_we_lo,
+    output [ 7:0] sram2_q_hi,
+    output [ 7:0] sram2_q_lo,
 
     output        sound_on_n,
     output        data_n,
@@ -124,7 +147,11 @@ reg  [ 7:0] input_mux_out;
 // chip selects
 wire        prom_cs_n, ram_cs_n, chara, excs_n, pre_ram_cs_n,
             vzure, vramcs1, vramcs2, objram, color_ram, u11k_g_n, u13j_g_n,
-            afe_n, input_mux_g_n, dip1_g_n, dip2_g_n;
+            afe_n, input_mux_g_n, dip1_g_n, dip2_g_n,
+            sram_cs_n, data_cs_n, test_g_n;
+wire        sram_lo_we, sram_hi_we, addon_cs_n, addon_lo_we, addon_hi_we;
+wire [ 7:0] sram_hi_dout, sram_lo_dout, addon_hi_dout, addon_lo_dout;
+wire        tail_sel;
 reg         reg_ram_cs;
 wire        u11k_mmr_cs, u13j_mmr_cs;
 `ifdef SDRAM_FIX
@@ -152,8 +179,23 @@ assign clk6_1h_2h = ~|{ clk6, ~h1_n, h2 };
 assign int16_n = u11k_out[0];
 assign int32_n = u11k_out[1];
 assign vpa_n = |{ ~cpu_addr[23], as_n };
-assign main_addr = cpu_addr[17:1];
-assign main_cs = ~prom_cs_n;
+// Nemesis ROM sits at download offset 0 (256kB). JP board: BIOS at
+// offset 0 (64kB), maindata first 192kB at offset 0x10000, served
+// through the 0x80000 window; the last 64kB of maindata is in SDRAM
+// bank 1 (tail bus, bank byte offset 0x2000) to keep the Nemesis
+// download offsets unchanged.
+assign tail_sel = jp_mode & ~data_cs_n & cpu_addr[17:16] == 2'b11;
+assign main_addr = !jp_mode    ? { 1'b0, cpu_addr[17:1] } :
+                   ~data_cs_n  ? ( 18'h08000 + { 1'b0, cpu_addr[17:1] } ) :
+                                 { 3'b0, cpu_addr[15:1] };
+assign main_cs = ~prom_cs_n | ( ~data_cs_n & ~tail_sel );
+assign tail_addr = 16'h1000 + { 1'b0, cpu_addr[15:1] };
+assign tail_cs = tail_sel;
+assign sram_lo_we = &{ ~sram_cs_n, ~rnw, ~lds_n };
+assign sram_hi_we = &{ ~sram_cs_n, ~rnw, ~uds_n };
+assign addon_cs_n = excs_n | ~jp_mode | cpu_addr[15] | cpu_addr[14];
+assign addon_lo_we = &{ ~addon_cs_n, ~rnw, ~lds_n };
+assign addon_hi_we = &{ ~addon_cs_n, ~rnw, ~uds_n };
 `ifdef SDRAM_FIX
 assign udsw_n = rnw | uds_n;
 assign ldsw_n = rnw | lds_n;
@@ -292,7 +334,11 @@ always @(*) begin
     endcase
 end
 
-wire ram_wr = &{ ~ram_cs_n, ~rnw };
+// Start Stage is Nemesis-only for now: the JP program keeps its
+// variables in program/addon RAM at different addresses, and its
+// trigger set has not been derived yet, so the setting is inert in
+// JP mode rather than guessed.
+wire ram_wr = &{ ~ram_cs_n, ~rnw } & ~jp_mode;
 wire arm_wr = ram_wr & ~lds_n & cpu_addr == 23'h30021 & cpu_dout[7:0] == 8'd1;
 wire area_wr = ram_wr & ~uds_n & ~lds_n & cpu_addr == 23'h30166 & cpu_dout == 16'd1;
 // Area 0 load parameter writes (ROM 0x7a40 / 0x7a6a), which happen
@@ -414,10 +460,14 @@ end
 always @(*) begin
 	case( 1'b0 )
 		prom_cs_n:      cpu_din = main_data;
+		data_cs_n:      cpu_din = tail_sel ? tail_data : main_data;
 		ram_cs_n:       cpu_din = { ram_hi_dout, ram_lo_dout };
+		sram_cs_n:      cpu_din = { sram_hi_dout, sram_lo_dout };
+		addon_cs_n:     cpu_din = { addon_hi_dout, addon_lo_dout };
 		color_ram:      cpu_din = pal_cpu_dout;
 		dip1_g_n:       cpu_din = { 8'h00, dipsw[7:0] };
 		dip2_g_n:       cpu_din = { 8'h00, dipsw[15:8] };
+		test_g_n:       cpu_din = { 8'h00, input_mux_d };
 		input_mux_g_n:  cpu_din = { 8'h00, input_mux_out };
 		u11k_g_n:       cpu_din = { 8'h00, u11k_out };
 		u13j_g_n:       cpu_din = { 8'h00, u13j_out };
@@ -467,8 +517,8 @@ end
 // ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
 // ** [LS153] @ 16E                                   **
 always @(*) begin
-	case( { prom_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
-		3'b011:  dtack_n = ( lanes_idle | ~main_ok ); // PROM (add ROM OK signal to wait for SDRAM ready)
+	case( { prom_cs_n & data_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
+		3'b011:  dtack_n = ( lanes_idle | ~(tail_sel ? tail_ok : main_ok) ); // PROM (add ROM OK signal to wait for SDRAM ready)
 		3'b101:  dtack_n = dtack_vzure_objram_n;   // VZURE or OBJRAM
 		3'b110:  dtack_n = dtack_vram_chara_n;     // VRAMCS1-2, CHARA
 		default: dtack_n = dtack_other_n;
@@ -544,11 +594,15 @@ jtnemsis_68k_addr_dec u_addr_dec(
 	.lds_n          ( lds_n          ),
 	.uds_n          ( uds_n          ),
 	.cpu_addr       ( cpu_addr       ),
+	.jp_mode        ( jp_mode        ),
 
 	.prom_cs_n      ( prom_cs_n      ),
 	.chara          ( chara          ),
 	.excs_n         ( excs_n         ),
 	.ram_cs_n       ( pre_ram_cs_n   ),
+	.sram_cs_n      ( sram_cs_n      ),
+	.data_cs_n      ( data_cs_n      ),
+	.test_g_n       ( test_g_n       ),
 	.vzure          ( vzure          ),
 	.vramcs1        ( vramcs1        ),
 	.vramcs2        ( vramcs2        ),
@@ -623,22 +677,74 @@ jtframe_ff u_17f_bottom(
 	.qn      (          )
 );
 
-jtframe_ram #( .AW(14) ) u_ram_lo(
+// Work RAM: 32kB on Nemesis (0x60000), 64kB program RAM on the JP
+// board (0x10000). One 64kB RAM serves both; Nemesis addresses only
+// the low half, exactly as before.
+jtframe_ram #( .AW(15) ) u_ram_lo(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( cpu_addr[14:1]               ),
+	.addr   ( { jp_mode & cpu_addr[15], cpu_addr[14:1] } ),
 	.data   ( ram_din[ 7:0]                ),
 	.we     ( ram_lo_we ),
 	.q      ( ram_lo_dout                  )
 );
 
-jtframe_ram #( .AW(14) ) u_ram_hi(
+jtframe_ram #( .AW(15) ) u_ram_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( cpu_addr[14:1]               ),
+	.addr   ( { jp_mode & cpu_addr[15], cpu_addr[14:1] } ),
 	.data   ( ram_din[15:8]                ),
 	.we     ( ram_hi_we ),
 	.q      ( ram_hi_dout                  )
+);
+
+// JP addon (GX456) work RAM, 16kB at 0x70000.
+jtframe_ram #( .AW(13) ) u_addon_lo(
+	.clk    ( clk                        ),
+	.cen    ( 1'b1                         ),
+	.addr   ( cpu_addr[13:1]               ),
+	.data   ( cpu_dout[ 7:0]               ),
+	.we     ( addon_lo_we ),
+	.q      ( addon_lo_dout                )
+);
+
+jtframe_ram #( .AW(13) ) u_addon_hi(
+	.clk    ( clk                        ),
+	.cen    ( 1'b1                         ),
+	.addr   ( cpu_addr[13:1]               ),
+	.data   ( cpu_dout[15:8]               ),
+	.we     ( addon_hi_we ),
+	.q      ( addon_hi_dout                )
+);
+
+// JP sound shared RAM: 16kB as two byte-wide dual-port RAMs. Port 0
+// is the 68k side (this module), port 1 is the Z80 side (sound
+// module, wired in the game shell). 68k word W holds Z80 bytes 2W
+// (hi) and 2W+1 (lo).
+jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_hi(
+	.clk0   ( clk            ),
+	.data0  ( cpu_dout[15:8] ),
+	.addr0  ( cpu_addr[13:1] ),
+	.we0    ( sram_hi_we     ),
+	.q0     ( sram_hi_dout   ),
+	.clk1   ( clk            ),
+	.data1  ( sram2_din      ),
+	.addr1  ( sram2_addr     ),
+	.we1    ( sram2_we_hi    ),
+	.q1     ( sram2_q_hi     )
+);
+
+jtframe_dual_ram #( .AW(13), .DW(8) ) u_sram_lo(
+	.clk0   ( clk            ),
+	.data0  ( cpu_dout[ 7:0] ),
+	.addr0  ( cpu_addr[13:1] ),
+	.we0    ( sram_lo_we     ),
+	.q0     ( sram_lo_dout   ),
+	.clk1   ( clk            ),
+	.data1  ( sram2_din      ),
+	.addr1  ( sram2_addr     ),
+	.we1    ( sram2_we_lo    ),
+	.q1     ( sram2_q_lo     )
 );
 
 `else
@@ -657,7 +763,11 @@ assign lds_n        = 1'b1;
 assign video_addr = 15'd0;
 assign video_dout = 16'd0;
 assign main_cs       = 1'b0;
-assign main_addr     = 17'd0;
+assign main_addr     = 18'd0;
+assign tail_cs       = 1'b0;
+assign tail_addr     = 16'd0;
+assign sram2_q_hi    = 8'd0;
+assign sram2_q_lo    = 8'd0;
 assign sound_on_n   = 1'b1;
 assign data_n       = 1'b1;
 assign sound_db     = 8'd0;

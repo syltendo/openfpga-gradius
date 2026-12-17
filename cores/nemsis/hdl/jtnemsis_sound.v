@@ -39,6 +39,18 @@ module jtnemsis_sound(
     input         data_n,          // Sound request (/DATA)
     input         sound_on_n,      // Sound On (/SOUND_ON)
 
+    // Gradius Pocket addition: JP board mode. The JP sound map
+    // (MAME gx400_sound_map) has an 8kB ROM and the 16kB RAM at
+    // 0x4000-0x7fff shared with the 68k, instead of the Nemesis
+    // 16kB ROM and private 2kB RAM.
+    input         jp_mode,
+    output [12:0] sram_addr,
+    output [ 7:0] sram_din,
+    output        sram_we_hi,
+    output        sram_we_lo,
+    input  [ 7:0] sram_q_hi,
+    input  [ 7:0] sram_q_lo,
+
     output        z80_cs,
     output [13:0] z80_addr,
     input  [ 7:0] z80_data,
@@ -100,6 +112,10 @@ assign ay7_bc1  = ~|{ay7_sel_n, cpu_addr[10]};
 assign ay8_bdir = ~|{ay8_sel_n, cpu_addr[7]};
 assign ay8_bc1  = ~|{ay8_sel_n, cpu_addr[8]};
 assign ram_we = ~ram_cs & ~cpu_wr_n;
+assign sram_addr  = cpu_addr[13:1];
+assign sram_din   = cpu_data_out;
+assign sram_we_hi = jp_mode & ram_we & ~cpu_addr[0];
+assign sram_we_lo = jp_mode & ram_we &  cpu_addr[0];
 assign cpu_irq_clear = ~&{cpu_rst_n, cpu_iorq_n};
 assign filter_addr = {cpu_addr[12], cpu_addr[11]};
 assign {rc47_en, rc33_en} = filter_control;
@@ -118,8 +134,10 @@ always @(*) begin
     reg rfsh_not_mreq, u11c_g2b_n;
 
     rfsh_not_mreq = cpu_rfsh_n & ~cpu_mreq_n;
-    rom_ce_n      = !(rfsh_not_mreq && cpu_addr[15:14] == 2'b00);
-    ram_cs        = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b010);
+    rom_ce_n      = !(rfsh_not_mreq && (jp_mode ? cpu_addr[15:13] == 3'b000
+                                                : cpu_addr[15:14] == 2'b00));
+    ram_cs        = !(rfsh_not_mreq && (jp_mode ? cpu_addr[15:14] == 2'b01
+                                                : cpu_addr[15:13] == 3'b010));
     k5289_ld1     = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b101);
     k5289_ld2     = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b110);
     u11c_g2b_n    = !(rfsh_not_mreq && cpu_addr[15:13] == 3'b111);
@@ -136,7 +154,8 @@ end
 always @(*) begin
     case (1'b1)
         ~rom_ce_n:             cpu_data_in = z80_data;
-        ~ram_cs && ~cpu_rd_n:  cpu_data_in = cpu_ram_data;
+        ~ram_cs && ~cpu_rd_n:  cpu_data_in = jp_mode ? (cpu_addr[0] ? sram_q_lo : sram_q_hi)
+                                                     : cpu_ram_data;
         ~ay7_bdir && ay7_bc1:  cpu_data_in = ay7_data;
         ~ay8_bdir && ay8_bc1:  cpu_data_in = ay8_data;
         ~data_oc_n:            cpu_data_in = data_ff_out;
@@ -157,7 +176,7 @@ jtframe_ram #(.AW(11)) u_audio_cpu_ram(
     .cen  (cpu_cen),
     .addr (cpu_addr[10:0]),
     .data (cpu_data_out),
-    .we   (ram_we),
+    .we   (ram_we & ~jp_mode),
     .q    (cpu_ram_data)
 );
 
@@ -286,6 +305,10 @@ T80s u_audio_cpu(
 
 assign z80_cs        = 1'b0;
 assign z80_addr      = 14'd0;
+assign sram_addr     = 13'd0;
+assign sram_din      = 8'd0;
+assign sram_we_hi    = 1'b0;
+assign sram_we_lo    = 1'b0;
 assign wav1_addr     = 8'd0;
 assign wav1_vol_addr = 8'd0;
 assign wav2_addr     = 8'd0;

@@ -18,7 +18,10 @@ debug JTFRAME_IOCTL_RD=86032
 JTFRAME_PLL=jtframe_pll6144
 
 JTFRAME_BA1_START=0x40000
-JTFRAME_PROM_START=0x44000
+# PROM window moved past the JP maindata tail in bank 1; the game
+# shell captures the wave PROMs from both the old Nemesis window
+# (0x44000, existing .rom files) and this one (JP .rom).
+JTFRAME_PROM_START=0x52000
 
 # GX400 custom-chip build options
 # wide address busses in K5295 instead of RAS/CAS

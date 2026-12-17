@@ -26,9 +26,22 @@ module jtnemsis_game(
 	`include "jtframe_game_ports.inc" // see $JTFRAME/hdl/inc/jtframe_game_ports.inc
 );
 
-localparam [21:0] WAV1_OFFSET = 22'h04_4000,
-                  WAV2_OFFSET = 22'h04_4100,
-                  PROM_END    = 22'h04_4200;
+// Download map (byte offsets in the .rom file):
+//   Nemesis: main 256kB @0, audio 16kB @0x40000, wave PROMs @0x44000
+//            (total 0x44200) -- unchanged, existing .rom files valid.
+//   JP Gradius: BIOS 64kB @0, maindata[0:192kB] @0x10000,
+//            audio 8kB @0x40000, maindata[192kB:256kB] @0x42000,
+//            wave PROMs @0x52000 (total 0x52200).
+// JTFRAME_PROM_START moved to 0x52000 so the JP maindata tail can
+// live in SDRAM bank 1 past the audio ROM; the Nemesis PROM bytes
+// at 0x44000 now land in bank 1 too, so both PROM windows are
+// captured from the raw download stream below.
+localparam [21:0] WAV1_OFFSET = 22'h05_2000,
+                  WAV2_OFFSET = 22'h05_2100,
+                  PROM_END    = 22'h05_2200,
+                  WAV1_OLD    = 22'h04_4000,
+                  WAV2_OLD    = 22'h04_4100,
+                  PROM_OLD_END= 22'h04_4200;
 
 // ---------------------------------------------------------------------------
 // Interconnection Signals
@@ -40,8 +53,25 @@ wire [  7:0] wav1_vol_data, wav2_vol_data;
 wire [ 7:0] wav1_addr, wav1_vol_addr, wav2_addr, wav2_vol_addr;
 wire [ 7:0] prog_addr_wave1, prog_addr_wave2;
 wire        prom_a01_we, prom_a02_we;
-wire [17:1] req_main_addr;
+wire [18:1] req_main_addr;
 wire        req_main_cs;
+wire [12:0] snd_sram_addr;
+wire [ 7:0] snd_sram_din, snd_sram_q_hi, snd_sram_q_lo;
+wire        snd_sram_we_hi, snd_sram_we_lo;
+
+// JP board mode, auto-detected from the ROM download: only the JP
+// .rom reaches offset 0x50000 (Nemesis ends at 0x44200). Cleared at
+// the first byte of every ROM download, held through reset so a
+// soft reset keeps the board type.
+reg jp_mode = 1'b0;
+always @(posedge clk) begin
+    if( ioctl_rom && ioctl_wr ) begin
+        if( ioctl_addr == 26'd0 )
+            jp_mode <= 1'b0;
+        else if( ioctl_addr >= 26'h5_0000 )
+            jp_mode <= 1'b1;
+    end
+end
 
 wire        hflip, vflip;
 wire        inter_non, resolution_288_256;
@@ -63,10 +93,14 @@ wire        rc33_en, rc47_en;
 assign dip_flip = 0;
 assign main_cs    = req_main_cs & (~uds_n | ~lds_n);
 assign main_addr  = req_main_addr;
-assign prog_addr_wave1 = prog_addr[7:0] - WAV1_OFFSET[7:0];
-assign prog_addr_wave2 = prog_addr[7:0] - WAV2_OFFSET[7:0];
-assign prom_a01_we = prom_we && ( prog_addr >= WAV1_OFFSET ) && ( prog_addr < WAV2_OFFSET );
-assign prom_a02_we = prom_we && ( prog_addr >= WAV2_OFFSET ) && ( prog_addr < PROM_END    );
+assign prog_addr_wave1 = ioctl_addr[7:0];
+assign prog_addr_wave2 = ioctl_addr[7:0];
+assign prom_a01_we = ioctl_rom && ioctl_wr &&
+    ( ( ioctl_addr >= WAV1_OFFSET && ioctl_addr < WAV2_OFFSET ) ||
+      ( ioctl_addr >= WAV1_OLD    && ioctl_addr < WAV2_OLD    ) );
+assign prom_a02_we = ioctl_rom && ioctl_wr &&
+    ( ( ioctl_addr >= WAV2_OFFSET && ioctl_addr < PROM_END    ) ||
+      ( ioctl_addr >= WAV2_OLD    && ioctl_addr < PROM_OLD_END ) );
 assign status_data = debug_bus[7:6] == 2'd0 ? st_main  :
                      debug_bus[7:6] == 2'd1 ? st_sound : 8'd0;
 assign debug_view  = status_data;
@@ -113,7 +147,7 @@ jtframe_prom #( .AW(8), .DW(4) ) u_wav1_rom(
 	.cen     ( 1'b1            ),
 	.rd_addr ( wav1_addr       ),
 	.wr_addr ( prog_addr_wave1 ),
-	.data    ( prog_data[3:0]  ),
+	.data    ( ioctl_dout[3:0] ),
 	.we      ( prom_a01_we     ),
 	.q       ( wav1_data       )
 );
@@ -125,7 +159,7 @@ jtframe_prom #( .AW(8), .DW(4) ) u_wav2_rom(
 	.cen     ( 1'b1            ),
 	.rd_addr ( wav2_addr       ),
 	.wr_addr ( prog_addr_wave2 ),
-	.data    ( prog_data[3:0]  ),
+	.data    ( ioctl_dout[3:0] ),
 	.we      ( prom_a02_we     ),
 	.q       ( wav2_data       )
 );
@@ -184,10 +218,24 @@ jtnemsis_main u_main(
 	.vcs1                ( vcs1             ),
 	.vzcs                ( vzcs             ),
 
+	.jp_mode             ( jp_mode          ),
+
 	.main_addr           ( req_main_addr    ),
 	.main_cs             ( req_main_cs      ),
 	.main_data           ( main_data        ),
 	.main_ok             ( main_ok          ),
+
+	.tail_addr           ( tail_addr        ),
+	.tail_cs             ( tail_cs          ),
+	.tail_data           ( tail_data        ),
+	.tail_ok             ( tail_ok          ),
+
+	.sram2_addr          ( snd_sram_addr    ),
+	.sram2_din           ( snd_sram_din     ),
+	.sram2_we_hi         ( snd_sram_we_hi   ),
+	.sram2_we_lo         ( snd_sram_we_lo   ),
+	.sram2_q_hi          ( snd_sram_q_hi    ),
+	.sram2_q_lo          ( snd_sram_q_lo    ),
 	.ioctl_addr          ( ioctl_addr[3:0]  ),
 	`ifdef JTFRAME_IOCTL_RD
 	.ioctl_din           ( ioctl_din        ),
@@ -334,6 +382,14 @@ jtnemsis_sound u_sound(
 	.main_db          ( sound_db          ),
 	.data_n           ( data_n            ),
 	.sound_on_n       ( sound_on_n        ),
+
+	.jp_mode          ( jp_mode           ),
+	.sram_addr        ( snd_sram_addr     ),
+	.sram_din         ( snd_sram_din      ),
+	.sram_we_hi       ( snd_sram_we_hi    ),
+	.sram_we_lo       ( snd_sram_we_lo    ),
+	.sram_q_hi        ( snd_sram_q_hi     ),
+	.sram_q_lo        ( snd_sram_q_lo     ),
 
 	.z80_cs           ( audio_cs          ),
 	.z80_addr         ( audio_addr        ),

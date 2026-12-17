@@ -1,10 +1,15 @@
-# GX400 ROM map in JTFRAME SDRAM banks (byte offsets; total 272kB)
+# ROM download map (byte offsets in the .rom file), shared by the
+# Nemesis board and the JP GX400+GX456 board so existing
+# nemesis.rom files stay valid:
 #
-#   bank 0: 0x00000  68000 program   256kB   main
-#   bank 1: 0x40000  Z80 program      16kB   audio
-#   0x44000  jtnemsis_k5289 wave PROM A  256B  ] loaded to BRAM by the
-#   0x44100  jtnemsis_k5289 wave PROM B  256B  ] jtframe_prom instances in
-#   0x44200  volume table         256B  ] jtnemsis_game.v
+#   Nemesis: bank 0 0x00000  68000 program   256kB   main
+#            bank 1 0x40000  Z80 program      16kB   audio
+#                   0x44000  wave PROMs A/B   512B (captured from the
+#                            download stream in jtnemsis_game.v)
+#   JP:      bank 0 0x00000  BIOS 64kB + maindata[0:192kB] @0x10000
+#            bank 1 0x40000  Z80 program       8kB   audio
+#                   0x42000  maindata[192kB:256kB] 64kB   tail
+#                   0x52000  wave PROMs A/B   512B (PROM window)
 
 include:
   - file: audio.yaml
@@ -20,13 +25,16 @@ clocks:
 sdram:
   banks:
     - buses:
-      - name: main        # 68000 program
-        addr_width: 18    # 256kB
+      - name: main        # 68000 program (Nemesis ROM / JP BIOS+maindata)
+        addr_width: 19    # 512kB
         data_width: 16
     - buses:
       - name: audio       # Z80 program
         addr_width: 14    # 16kB
         data_width: 8
+      - name: tail        # JP maindata last 64kB, bank byte offset 0x2000
+        addr_width: 17    # 128kB bank window
+        data_width: 16
 
 bram:
   # Color RAM: 2 x 2k x 8-bit, CPU word address and independent byte strobes.
