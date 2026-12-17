@@ -107,16 +107,17 @@ jtsala_gx400_cen u_cen(
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
-// DIPSW2[2] (dipsw[10]): 1 = one coin slot. Active-low coin lines, so
-// combining slots is an AND before the inversion below.
-wire       coin1_n = dipsw[10] ? ( coin[0] & coin[1] ) : coin[0];
 wire       btn3    = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
-// cab_1p[1] is the exception: on Pocket it idles low (IO TEST screenshot
-// 2026-12-17 shows RIGHT START SW = 0 while every active-low line idles
-// high), so it passes through uninverted instead of reading as a
-// permanently pressed 2P start.
-assign in0 = { dipsw[18], dipsw[17], dipsw[16], cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin1_n };
+// Coin/start exactly as the working Nemesis core wires them (active-low
+// shell lines inverted into the active-high IN0 byte): coin[0] is Pocket
+// Select, cab_1p[0] is Pocket Start, and the [1] lines idle high with no
+// second controller. The previous build AND-combined the coin slots
+// under dipsw[10] and passed cab_1p[1] uninverted, which left coin dead
+// on hardware and start 2P permanently pressed. joystick1[7] is the
+// explicit Coin button (Y, input.json id 3) OR-ed into coin slot 1 so
+// coining does not depend on knowing Select is the coin button.
+assign in0 = { dipsw[18], dipsw[17], dipsw[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] | ~joystick1[7] };
 assign in1 = { dipsw[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 
