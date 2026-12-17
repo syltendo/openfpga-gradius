@@ -63,8 +63,33 @@ assign preLVBL     = ~vblank;
 assign st_dout = status_data;
 `endif
 
-always @(posedge clk or posedge rst) begin
-	if( rst ) color_source_rgb <= 2'd0;
+// Warm-reset stretching, same lesson as the Gradius JP board: a DIP
+// change in Core Settings only pulses the shell reset briefly, and the
+// game samples the SW3 bits (flip screen, service mode) at boot. On
+// hardware, toggling Service Mode or Flip Screen appeared to do
+// nothing, i.e. the short pulse did not reliably reboot the boards
+// into the new DIP state. Stretch the internal reset to ~10 ms after
+// the shell reset falls so main, video colour path and sound all
+// restart together, as on a cold launch. clk is 49.152 MHz, so
+// 2^19 cycles is ~10.7 ms.
+reg [18:0] rst_stretch_cnt = 19'd0;
+reg        rst_stretch     = 1'b0;
+wire       rst_int         = rst | rst_stretch;
+
+always @(posedge clk) begin
+	if( rst ) begin
+		rst_stretch_cnt <= 19'h7ffff;
+		rst_stretch     <= 1'b1;
+	end else if( rst_stretch ) begin
+		if( rst_stretch_cnt == 19'd0 )
+			rst_stretch <= 1'b0;
+		else
+			rst_stretch_cnt <= rst_stretch_cnt - 19'd1;
+	end
+end
+
+always @(posedge clk or posedge rst_int) begin
+	if( rst_int ) color_source_rgb <= 2'd0;
 	else if( pxl_cen ) color_source_rgb <= color_source;
 end
 
@@ -133,7 +158,7 @@ assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~j
 // ---------------------------------------------------------------------------
 
 jtsala_main u_main(
-	.rst                 ( rst              ),
+	.rst                 ( rst_int          ),
 	.clk                 ( clk              ),
 	.pxl_cen             ( pxl_cen          ),
 	.cen_9               ( cen_9            ),
@@ -197,7 +222,7 @@ jtsala_main u_main(
 // Capture the source tag at the same pixel enable as main's palette RGB
 // register. Colmix delays it one master clock alongside the measured LUT.
 jtsala_colmix u_colmix(
-	.rst      ( rst              ),
+	.rst      ( rst_int          ),
 	.clk      ( clk              ),
 	.pxl_cen  ( pxl_cen          ),
 	.source   ( color_source_rgb ),
@@ -220,7 +245,7 @@ jtsala_colmix u_colmix(
 
 jtsala_gx400a_video u_video(
 	.clk                  ( clk                  ),
-	.rst                  ( rst                  ),
+	.rst                  ( rst_int              ),
 	.pxl_cen              ( pxl_cen              ),
 	.pxl_cenb             ( pxl_cenb             ),
 	.clk6                 ( clk6                 ),
@@ -298,7 +323,7 @@ jtsala_gx400a_video u_video(
 
 jtsala_sound u_sound(
 	.clk              ( clk               ),
-	.rst              ( rst               ),
+	.rst              ( rst_int           ),
 	.cen_3p5          ( cen_3p5           ),
 	.cen_1p7          ( cen_1p7           ),
 	.cpu_cen          ( sndcpu_cen        ),
