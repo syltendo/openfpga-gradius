@@ -131,8 +131,13 @@ wire        dipsw1_rd, io1_rd;
 reg  [ 7:0] outlatch, intlatch, soundlatch;
 wire        syscfg_wr, sndlatch_wr;
 
-// interrupts: intlatch bit 0 enables IRQ1 (level 1, frame parity / 256V),
-// bit 1 enables IRQ2 (level 2, vblank) -- MAME salamand_intlatch_w.
+// interrupts: intlatch bit 0 enables the vblank IRQ (level 2), bit 1 the
+// frame-parity / 256V IRQ (level 1) -- MiSTer Salamander_cpu assignment.
+// MAME names the same bits irq1/irq2 but only generates the vblank IRQ
+// (level 1) for salamand; the game only ever sets bit 0 (ori.w #1 on the
+// latch shadow) and acks by clearing both bits, so bit 0 must be vblank.
+// The previous hybrid (bit 0 = 256V, bit 1 = vblank) gave the game a
+// 30 Hz frame-parity IRQ instead of the 60 Hz vblank IRQ.
 wire        irq1_en, irq2_en;
 reg         vblank_z, v256_z;
 reg         irq1_pending, irq2_pending;
@@ -224,11 +229,12 @@ assign sndcode = soundlatch;
 // Pending flags follow Salamander_cpu: a flag is set by its source edge
 // while enabled, and held cleared while its enable bit is low (the game
 // acknowledges by writing the latch). Sources: vblank rising edge for
-// IRQ2, 256V (frame parity) rising edge for IRQ1.
+// IRQ2 (intlatch bit 0), 256V (frame parity) rising edge for IRQ1
+// (intlatch bit 1).
 // ---------------------------------------------------------------------------
 
-assign irq1_en = intlatch[0];
-assign irq2_en = intlatch[1];
+assign irq2_en = intlatch[0];
+assign irq1_en = intlatch[1];
 
 always @(posedge clk) begin
     if( rst ) begin
