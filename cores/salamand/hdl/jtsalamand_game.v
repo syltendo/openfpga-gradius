@@ -173,8 +173,21 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // therefore onto cab_1p[0]). In 2-button layout joystick1[6] (X) is
 // otherwise unused, so it coins too -- a second, independent coin path
 // (and a diagnostic: if X coins but Y/Select do not, the fault is in the
-// Y/Select route, not in the game's coin polling).
-assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1],
+// Y/Select route, not in the game's coin polling). The same explicit
+// Coin buttons on pad 2 (joystick2[7]/[6]) OR into coin slot 2
+// symmetrically: without them pad 2 could only coin via Select
+// (coin[1]), which docked pads do not reliably deliver.
+// Program coin logic (disassembly $2F40/$317E, 2026-12-17): with the
+// Coin Slot(s) DIP set to 1 ($801E6=1) the left (blue) credit display
+// is hidden and coin slot 1 feeds the right (pink) counter -- that is
+// the game's own 1-slot behaviour, not a wiring swap. The MAME
+// default is 2 slots; keep settings there for separate P1/P2 credits.
+// Coinage "Disabled" (DSW0 low nibble 0) sets flag $80049, which makes
+// the coin routine return immediately, and the start routine ($2C58)
+// still requires credit > 0 with no free-play bypass: the game truly
+// offers no Free Play, so the option keeps its MAME name "Disabled".
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service,
+               ~coin[1] | ~joystick2[7] | (~btn3 & ~joystick2[6]),
                ~coin[0] | ~joystick1[7] | (~btn3 & ~joystick1[6]) };
 assign in1 = { dipsw_eff[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
