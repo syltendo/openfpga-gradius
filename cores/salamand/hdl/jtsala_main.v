@@ -314,11 +314,22 @@ end
 // ---------------------------------------------------------------------------
 // dtack_n Generation
 //
-// Same flip-flop pattern as the Nemesis main: ROM waits for the SDRAM,
-// scroll/object RAM follow the 1H-timed path, video/char RAM the slower
-// path, everything else (work RAM, palette, latches, IO) the fast path --
-// mirroring the region split of Salamander_cpu's DTACK mux.
+// ROM waits for the SDRAM, scroll/object RAM follow the 1H-timed path,
+// video/char RAM the slower path. Everything else (work RAM, palette,
+// latches, IO) is zero-wait, combinational from the data strobes, as in
+// MiSTer Salamander_cpu (dtack = uds_n & lds_n for ROM/RAM/latches/IO)
+// and MAME (no wait states). This path previously used a clk6-clocked
+// flop copied from the Nemesis/GX400 schematic: DTACK then asserted
+// 0-8 master clocks after the strobes and roughly a third of RAM/IO
+// accesses took an extra wait state, stealing CPU time and making the
+// game's authentic marginal slowdown much worse on Pocket. BRAM read
+// data is registered with the address valid from S0, so it is ready
+// before the CPU samples it; IO/latch reads are combinational.
+// dtack_other_n also feeds the video/char flop below, matching MiSTer
+// dtack2_pre = dtack0.
 // ---------------------------------------------------------------------------
+
+assign dtack_other_n = lanes_idle;
 
 always @(*) begin
 	case( { rom_cs_n, vzcs_objram_n, vram_chara_n } )
@@ -360,18 +371,6 @@ jtsala_68k_addr_dec u_addr_dec(
 	.vramcs1        ( vramcs1        ),
 	.vramcs2        ( vramcs2        ),
 	.objram         ( objram         )
-);
-
-jtframe_ff u_17e_top(
-	.rst     ( rst        ),
-	.clk     ( clk        ),
-	.cen     ( 1'b1         ),
-	.sigedge ( clk6       ),
-	.set     ( lanes_idle        ),
-	.clr     ( 1'b0         ),
-	.din     ( lanes_idle        ),
-	.q       ( dtack_other_n ),
-	.qn      (              )
 );
 
 jtframe_ff u_17e_bottom(
