@@ -18,3 +18,5 @@ The core itself is NOT mine:
 ## Me and the AI
 
 I'm not a developer. I asked an AI assistant (Muse) to take charge of the technical side: the fork changes, the builds, the packaging and the card installation are its work, done under my direction. I'm not looking for any praise for my work, but I'm happy if this project lets others enjoy Gradius (until a real developer takes on a cleaner conversion). No ROMs are included in this repo.
+
+Packaging rule: MRA files go in Assets/<platform>/syltendo.<core>/ next to the instance JSONs (mirroring _alternatives/), never in Assets/<platform>/common/ — updaters use that location for auto ROM building (mattpannella, 2026-12-18). The assembled .rom files still go in common/.
