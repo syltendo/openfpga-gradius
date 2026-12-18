@@ -146,10 +146,15 @@ jtsala_gx400_cen u_cen(
 // passing them raw reads as every input pressed at once, and the service
 // bit held high at idle boots straight into the IO TEST screen.
 // jtframe joystick bits: [0]=right, [1]=left, [2]=down, [3]=up,
-// [4]=Shot, [5]=Missile, [6]=Power-up. DIPSW3[4] (dipsw[20]) selects the
-// button layout, as in the MiSTer core: 1 = 2-button (Salamander: Shot,
-// Missile), 0 = 3-button (Life Force (Japan): Power-up, Shot, Missile).
-// The bit defaults to 1, so Salamander plays correctly out of the box.
+// [4]=Shot (Pocket B), [5]=Missile (Pocket A), [6]=Shot+Missile
+// (Pocket X, both buttons at once, as in the Gradius core),
+// [7]=Power-up (Pocket Y, Life Force (Japan) only). DIPSW3[4]
+// (dipsw[20]) selects the button layout: 1 = 2-button (Salamander:
+// Shot, Missile; Y unassigned), 0 = 3-button (Life Force (Japan):
+// Power-up on Y, Shot, Missile; X still fires both). The bit
+// defaults to 1, so Salamander plays correctly out of the box; the
+// Life Force (Japan) preset clears it. No Turbo option: the base
+// fire rate is already fast.
 // DIP word layout (byte per switch bank, as exposed in Core Settings):
 // dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
@@ -161,22 +166,13 @@ wire [7:0] in0, in1, in2;
 wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
 // Coin/start exactly as the working Nemesis core wires them (active-low
-// shell lines inverted into the active-high IN0 byte): coin[0] is Pocket
-// Select, cab_1p[0] is Pocket Start, and the [1] lines idle high with no
-// second controller. The previous build AND-combined the coin slots
-// under dipsw[10] and passed cab_1p[1] uninverted, which left coin dead
-// on hardware and start 2P permanently pressed. joystick1[7] is the
-// explicit Coin button (Y, input.json id 3) OR-ed into coin slot 1 so
-// coining does not depend on knowing Select is the coin button. Coin and
-// Start are also named remappable commands in input.json (Coin id 3 on Y,
-// Start id 4 on pad_btn_start, which PocketOS remaps onto cont[15] and
-// therefore onto cab_1p[0]). In 2-button layout joystick1[6] (X) is
-// otherwise unused, so it coins too -- a second, independent coin path
-// (and a diagnostic: if X coins but Y/Select do not, the fault is in the
-// Y/Select route, not in the game's coin polling). The same explicit
-// Coin buttons on pad 2 (joystick2[7]/[6]) OR into coin slot 2
-// symmetrically: without them pad 2 could only coin via Select
-// (coin[1]), which docked pads do not reliably deliver.
+// shell lines inverted into the active-high IN0 byte): coin[0]/coin[1]
+// are Pocket Select on pads 1/2, cab_1p[0]/[1] are Pocket Start. Coin
+// lives on Select ONLY (Syl's choice, 2026-12-17): no face button
+// coins, X is Shot+Missile and Y is Power-up (Life Force JP) or
+// unassigned. Coin and Start are also named remappable commands in
+// input.json (Coin id 4 on pad_btn_select, Start id 5 on
+// pad_btn_start).
 // Program coin logic (disassembly $2F40/$317E, 2026-12-17): with the
 // Coin Slot(s) DIP set to 1 ($801E6=1) the left (blue) credit display
 // is hidden and coin slot 1 feeds the right (pink) counter -- that is
@@ -187,10 +183,20 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // still requires credit > 0 with no free-play bypass: the game truly
 // offers no Free Play, so the option keeps its MAME name "Disabled".
 assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service,
-               ~coin[1] | ~joystick2[7] | (~btn3 & ~joystick2[6]),
-               ~coin[0] | ~joystick1[7] | (~btn3 & ~joystick1[6]) };
-assign in1 = { dipsw_eff[19], btn3 ? ~joystick1[5] : 1'b0, btn3 ? ~joystick1[4] : ~joystick1[5], btn3 ? ~joystick1[6] : ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
-assign in2 = { 1'b0,      btn3 ? ~joystick2[5] : 1'b0, btn3 ? ~joystick2[4] : ~joystick2[5], btn3 ? ~joystick2[6] : ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
+               ~coin[1], ~coin[0] };
+// IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
+// 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
+// Pocket X (joystick[6]) asserts Shot and Missile together in both.
+assign in1 = { dipsw_eff[19],
+               btn3 ? (~joystick1[5] | ~joystick1[6]) : 1'b0,
+               btn3 ? (~joystick1[4] | ~joystick1[6]) : (~joystick1[5] | ~joystick1[6]),
+               btn3 ? ~joystick1[7] : (~joystick1[4] | ~joystick1[6]),
+               ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
+assign in2 = { 1'b0,
+               btn3 ? (~joystick2[5] | ~joystick2[6]) : 1'b0,
+               btn3 ? (~joystick2[4] | ~joystick2[6]) : (~joystick2[5] | ~joystick2[6]),
+               btn3 ? ~joystick2[7] : (~joystick2[4] | ~joystick2[6]),
+               ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 
 // ---------------------------------------------------------------------------
 // Main board
