@@ -1,8 +1,6 @@
 nemsis:
   - get:
       - jtnemsis_game.v
-      - jtnemsis_soundtest.v
-      - jtnemsis_soundtest_overlay.v
       - jtnemsis_prom_dl.v
       - jtnemsis_jp_reset.v
       - jtnemsis_mlab.v
