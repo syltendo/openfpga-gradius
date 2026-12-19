@@ -401,8 +401,9 @@ jtsala_gx400a_video u_video(
 // Sound Test (Core Settings, interact id 24, dipsw bits [30:27],
 // ACTIVE-HIGH, 0 = Off = stock). Selecting a track injects its
 // BGM command into the sound board once the attract mode is up
-// (~11 s after reset, after the program's own sound init at
-// ~7.5 s), and again ~10 s after each game over. Injection never
+// (~8.5 s after reset: 1 s after the program's own sound init
+// at ~7.5 s, detected on the game link), and again ~5 s after
+// each game over. Injection never
 // happens while a game runs (ingame shadow from jtsala_main), and
 // starting a game retakes the music with the game's own stage BGM
 // command, so gameplay is untouched. Changing the selection in
@@ -453,24 +454,57 @@ always @* begin
 end
 
 reg        vblank_d;
+reg        sndint_d;
 reg [10:0] st_frames;      // vblank count since reset / game over
 reg        st_done;        // injected for this attract spell
+reg        st_init_ff;     // program sent FF (sound init) this boot
+reg        st_init_done;   // program then sent 00: sound board ready
+reg        st_boot_done;   // first attract spell of this boot is over
 reg [17:0] st_pulse;       // injection pulse phase counter (~5 ms)
 reg        st_active;
+// Inject as early as safely possible. The program's own sound
+// init (FF, FF, 00) lands at frame ~451 (~7.5 s) on all five
+// versions; injecting before it would be stopped by that 00.
+// Detect the sequence on the game link and inject 60 frames
+// (~1 s) after it, so the track starts at ~8.5 s instead of
+// waiting out a fixed 660-frame (~11 s) margin. The 660-frame
+// path remains as a fallback if the sequence is ever missed.
+// After a game over, wait 300 frames (~5 s) so the game-over
+// jingle is not cut short, instead of the old ~11 s.
 wire       st_want = (sound_test != 4'd0) & ~ingame & ~st_done &
-                     (st_frames >= 11'd660);
+                     ( (!st_boot_done & st_init_done &
+                        st_frames >= 11'd60) |
+                       (st_boot_done & st_frames >= 11'd300) |
+                       (st_frames >= 11'd660) );
 always @(posedge clk) begin
     vblank_d <= vblank;
+    sndint_d <= sndint_game;
     if( rst_int ) begin
-        st_frames <= 11'd0;
-        st_done   <= 1'b0;
-        st_pulse  <= 18'd0;
-        st_active <= 1'b0;
+        st_frames    <= 11'd0;
+        st_done      <= 1'b0;
+        st_init_ff   <= 1'b0;
+        st_init_done <= 1'b0;
+        st_boot_done <= 1'b0;
+        st_pulse     <= 18'd0;
+        st_active    <= 1'b0;
     end else begin
+        // Sound-init sequence detection on the game's own link:
+        // a sndint rise carrying FF, then a later rise carrying 00.
+        if( sndint_game & ~sndint_d & ~st_init_done ) begin
+            if( sndcode_game == 8'hff )
+                st_init_ff <= 1'b1;
+            else if( sndcode_game == 8'h00 && st_init_ff ) begin
+                st_init_done <= 1'b1;
+                st_frames    <= 11'd0;
+            end
+        end
         if( ingame ) begin
-            st_frames <= 11'd0;
-            st_done   <= 1'b0;
-        end else if( vblank & ~vblank_d & st_frames != 11'h7ff ) begin
+            st_frames    <= 11'd0;
+            st_done      <= 1'b0;
+            st_boot_done <= 1'b1;
+        end else if( vblank & ~vblank_d & st_frames != 11'h7ff &&
+                     !(sndint_game & ~sndint_d & ~st_init_done &&
+                       sndcode_game == 8'h00 && st_init_ff) ) begin
             st_frames <= st_frames + 11'd1;
         end
         if( st_want & ~st_active ) begin
@@ -479,8 +513,9 @@ always @(posedge clk) begin
         end else if( st_active ) begin
             st_pulse <= st_pulse + 18'd1;
             if( st_pulse == 18'd262143 ) begin
-                st_active <= 1'b0;
-                st_done   <= 1'b1;
+                st_active    <= 1'b0;
+                st_done      <= 1'b1;
+                st_boot_done <= 1'b1;
             end
         end
     end
