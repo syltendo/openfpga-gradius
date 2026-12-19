@@ -313,9 +313,9 @@ jtnemsis_colmix u_colmix(
 	.preLVBL  ( preLVBL          ),
 	.LHBL     ( LHBL             ),
 	.LVBL     ( LVBL             ),
-	.red      ( red              ),
-	.green    ( green            ),
-	.blue     ( blue             ),
+	.red      ( red_mix             ),
+	.green    ( green_mix           ),
+	.blue     ( blue_mix            ),
 	.gfx_en   ( gfx_en           )
 );
 
