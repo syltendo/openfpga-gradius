@@ -22,14 +22,14 @@ No ROMs are included in this repo.
 
 | Pocket button | Game |
 |---|---|
-| B | Fire (Shot) |
-| A | Bomb (Missile) |
-| Y | Power-up |
-| X | Fire + Bomb combo |
+| B | Shot |
+| A | Missile |
+| Y | Power-Up |
+| X | Shot+Missile combo |
 
 ## Core settings
 
-- **Turbo Fire + Bomb** — optional autofire (~12 Hz) for Fire, Bomb and the X combo. Off by default.
+- **Turbo Shot+Missile** — optional autofire (~12 Hz) for Shot, Missile and the X combo. Off by default.
 - Coin A / Coin B, Lives, Cabinet, Bonus Life, Difficulty, Demo Sounds, Flip Screen, Upright Controls, Service Mode — the arcade DIP switches.
 
 Changing a setting restarts the game, like flipping a DIP switch on the real board.
