@@ -40,8 +40,9 @@ wire        chacs_n, objram_n, vcs2, vcs1, vzcs;
 wire        h1_n, h2, v256, vblank;
 
 wire [15:1] video_addr;
-wire [ 7:0] sndcode;
-wire        sndint;
+wire [ 7:0] sndcode_game;
+wire        sndint_game;
+wire        ingame;
 wire [15:0] video_din, video_dout;
 wire        lds_n, uds_n, rw_n;
 
@@ -113,7 +114,7 @@ reg  [31:0] dipsw_prev = 32'h0017_42ff;
 // setting -- the new selection then applies at the next
 // coin/start. The exclusion keeps that to the shell's brief
 // pulse instead of the ~10 ms stretch below.
-wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h07c0_0000) != 32'd0;
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h7fc0_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
@@ -193,6 +194,7 @@ jtsala_gx400_cen u_cen(
 // dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
 // dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
 // are consumed by jtsala_main's init substitution, not inputs.
+// dipsw[30:27]=Sound Test track select (0=Off, see below).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -268,8 +270,9 @@ jtsala_main u_main(
 	.ioctl_din           ( ioctl_din        ),
 	`endif
 
-	.sndcode             ( sndcode          ),
-	.sndint              ( sndint           ),
+	.sndcode             ( sndcode_game     ),
+	.sndint              ( sndint_game      ),
+	.ingame              ( ingame           ),
 
 	.video_addr          ( video_addr       ),
 	.video_din           ( video_dout       ),
@@ -392,6 +395,104 @@ jtsala_gx400a_video u_video(
 	.char_gfx_addr   ( char_gfx_addr   ),
 	.char_gfx_dout   ( char_gfx_dout   )
 );
+
+
+// ---------------------------------------------------------------------------
+// Sound Test (Core Settings, interact id 24, dipsw bits [30:27],
+// ACTIVE-HIGH, 0 = Off = stock). Selecting a track injects its
+// BGM command into the sound board once the attract mode is up
+// (~11 s after reset, after the program's own sound init at
+// ~7.5 s), and again ~10 s after each game over. Injection never
+// happens while a game runs (ingame shadow from jtsala_main), and
+// starting a game retakes the music with the game's own stage BGM
+// command, so gameplay is untouched. Changing the selection in
+// Core Settings resets the core to attract like any other setting
+// (shell reset; the bits are excluded from dip_changed above so
+// no extra stretch), and Off restores stock attract silence/demo
+// sounds. Track codes were mapped in 68000 simulation by logging
+// every write to the sound latch ($0C0001) across attract, all
+// six stages, bosses, ending and game over, on Salamander (D),
+// Life Force (US) and Life Force (Japan): Salamander/Life Force
+// US share one code set, Life Force Japan (btn3) another, with
+// its own stage 2/4/5 themes (Thunderbolt / Slash Fighter /
+// Combat). Peace Again (ending) is only mapped on the
+// Salamander code set; on Life Force Japan that selection plays
+// Crystal Forever instead. Jingles play once; stage/boss themes
+// loop in the sound driver as in game.
+// ---------------------------------------------------------------------------
+wire [3:0] sound_test = dipsw_eff[30:27];
+reg  [7:0] st_code;
+always @* begin
+    if( btn3 ) begin // Life Force (Japan)
+        case( sound_test )
+            4'd1: st_code = 8'h07; // Power of Anger
+            4'd2: st_code = 8'h09; // Thunderbolt
+            4'd3: st_code = 8'h17; // Planet Ratis
+            4'd4: st_code = 8'h1f; // Slash Fighter
+            4'd5: st_code = 8'h0c; // Combat
+            4'd6: st_code = 8'h1d; // Destroy Them All
+            4'd7: st_code = 8'h16; // Poison of Snake (boss)
+            4'd8: st_code = 8'h18; // Peace Again unmapped -> Crystal Forever
+            4'd9: st_code = 8'h18; // Crystal Forever (game over)
+            default: st_code = 8'h00;
+        endcase
+    end else begin // Salamander / Life Force (US)
+        case( sound_test )
+            4'd1: st_code = 8'h46; // Power of Anger
+            4'd2: st_code = 8'h49; // Fly High
+            4'd3: st_code = 8'h56; // Planet Ratis
+            4'd4: st_code = 8'h43; // Starfield
+            4'd5: st_code = 8'h42; // Burn the Wind
+            4'd6: st_code = 8'h5c; // Destroy Them All
+            4'd7: st_code = 8'h55; // Poison of Snake (boss)
+            4'd8: st_code = 8'h47; // Peace Again (ending)
+            4'd9: st_code = 8'h57; // Crystal Forever (game over)
+            default: st_code = 8'h00;
+        endcase
+    end
+end
+
+reg        vblank_d;
+reg [10:0] st_frames;      // vblank count since reset / game over
+reg        st_done;        // injected for this attract spell
+reg [17:0] st_pulse;       // injection pulse phase counter (~5 ms)
+reg        st_active;
+wire       st_want = (sound_test != 4'd0) & ~ingame & ~st_done &
+                     (st_frames >= 11'd660);
+always @(posedge clk) begin
+    vblank_d <= vblank;
+    if( rst_int ) begin
+        st_frames <= 11'd0;
+        st_done   <= 1'b0;
+        st_pulse  <= 18'd0;
+        st_active <= 1'b0;
+    end else begin
+        if( ingame ) begin
+            st_frames <= 11'd0;
+            st_done   <= 1'b0;
+        end else if( vblank & ~vblank_d & st_frames != 11'h7ff ) begin
+            st_frames <= st_frames + 11'd1;
+        end
+        if( st_want & ~st_active ) begin
+            st_active <= 1'b1;
+            st_pulse  <= 18'd0;
+        end else if( st_active ) begin
+            st_pulse <= st_pulse + 18'd1;
+            if( st_pulse == 18'd262143 ) begin
+                st_active <= 1'b0;
+                st_done   <= 1'b1;
+            end
+        end
+    end
+end
+// Three phases: sndint low, then code + sndint high (the sound
+// board edge-detects the rise), then low again. The game pulses
+// sndint for a few NOPs; ~1.7 ms per phase is comfortably inside
+// what the Z80 IRQ handler accepts, and the mux only overrides
+// the link for the ~5 ms of the pulse.
+wire       st_phase_hi = st_active & (st_pulse[17:16] == 2'd1);
+wire [7:0] sndcode = st_active ? st_code : sndcode_game;
+wire       sndint  = st_active ? st_phase_hi : sndint_game;
 
 // ---------------------------------------------------------------------------
 // Salamander sound board (Z80 + YM2151 + K007232 + VLM5030). Its main-side

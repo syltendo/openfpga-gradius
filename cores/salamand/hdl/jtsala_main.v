@@ -71,6 +71,7 @@ module jtsala_main
 
     output [ 7:0] sndcode,
     output        sndint,
+    output        ingame,       // $80047 shadow: 1 while a game runs
 
     output [15:1] video_addr,
     input  [15:0] video_din,    // Data entering main from the video bus.
@@ -382,6 +383,17 @@ wire stage_wr   = workram_wr & ~uds_n & lds_n &
 wire loop_wr    = workram_wr & ~uds_n & lds_n &
                   cpu_addr == 23'h400f2 & cpu_dout[15:8] == 8'd0; // clr.b $801e4
 
+// In-game flag shadow for the Sound Test injection in the shell:
+// set by the same $80047=1 write that arms the substitution,
+// cleared by $80047=0 (game over). Attract/demo never sets it.
+reg ingame_r;
+always @(posedge clk) begin
+    if( rst ) ingame_r <= 1'b0;
+    else if( arm_wr ) ingame_r <= 1'b1;
+    else if( disarm_wr ) ingame_r <= 1'b0;
+end
+assign ingame = ingame_r;
+
 reg stage_armed;
 reg stage_done;
 reg loop_sub_hold;
@@ -570,6 +582,7 @@ assign main_cs       = 1'b0;
 assign main_addr     = 18'd0;
 assign sndcode      = 8'd0;
 assign sndint       = 1'b0;
+assign ingame       = 1'b0;
 assign pal_cpu_addr = 11'd0;
 assign pal_cpu_din  = 16'd0;
 assign pal_cpu_we   = 2'b00;
