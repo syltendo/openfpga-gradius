@@ -1,6 +1,10 @@
 # [*]
 CORENAME=JTSALAMAND
 
+# No JT logo background, no scrolling credits on pause/Home
+JTFRAME_OSD_NOLOGO
+-JTFRAME_CREDITS
+
 JTFRAME_BUTTONS=4
 JTFRAME_COLORW=8
 JTFRAME_RATE=60.61
