@@ -3,6 +3,8 @@ CORENAME=JTNEMSIS
 
 # No JT logo background on the pause/OSD screen
 JTFRAME_OSD_NOLOGO
+# No scrolling credits on the pause/Home screen (black is enough)
+-JTFRAME_CREDITS
 
 # No analog dock output (core.json analog_output=false): skip the
 # analog video block and its line buffer, M10K budget for JP mode
