@@ -61,7 +61,7 @@ With GX400_ADJUSTED_PLL:
 module jtsala_gx400_cen(
     input  clk,     // 48 MHz
     input  vsync60,
-    input  cpu_fast, // Salamander Pocket: 1 = CPU at 1.5x (Fast On)
+    input  cpu_fast, // Salamander Pocket: 1 = CPU at 2x (Fast On)
 
     output cen_12,
     output cen_6,
@@ -100,7 +100,7 @@ end
 
 // CPU clock enable: 9.000 MHz at 48 MHz input or 9.216 MHz at 49.152 MHz.
 // Salamander Pocket Fast setting: cpu_fast raises the numerator to
-// 36/128 = 13.824 MHz (1.5x). Video/audio enables are untouched, so
+// 48/128 = 18.432 MHz (2x). Video/audio enables are untouched, so
 // frame rate and music tempo stay stock; the CPU just finishes each
 // frame's logic sooner. DIP changes pulse a warm reset (see
 // jtsalamand_game), so the numerator never switches mid-frame in
@@ -109,7 +109,7 @@ end
 // is needed for the faster CPU to use the extra cycles.
 jtframe_frac_cen u_cpucen(
     .clk   (clk),
-    .n     (cpu_fast ? 10'd36 : 10'd24),
+    .n     (cpu_fast ? 10'd48 : 10'd24),
     .m     (10'd128),
     .cen   (cpu_cen_bus),
     .cenb  ()
