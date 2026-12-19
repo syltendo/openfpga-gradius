@@ -580,7 +580,7 @@ end
 // --- Gradius Pocket addition: Fast setting ---------------------------
 // Spare DIP bit 23, active-low like Turbo Fire / Start Stage:
 // 1 = Off (power-on default, stock timing), 0 = On.
-// On = CPU at 2x (see jtnemsis_gx400_cen, wired in the game
+// On = CPU at 1.5x (see jtnemsis_gx400_cen, wired in the game
 // shell from the same bit) plus zero-wait DTACK for the RAM/IO region
 // below. Stock, that region waits for the next clk6 edge (the 17E top
 // flop), so a faster CPU would spend part of its gain waiting on video
