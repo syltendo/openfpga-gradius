@@ -47,6 +47,7 @@ wire [15:0] video_din, video_dout;
 wire        lds_n, uds_n, rw_n;
 
 wire [ 4:0] red5, green5, blue5;
+wire [ 7:0] red_mix, green_mix, blue_mix;
 wire        preLHBL, preLVBL;
 wire [ 1:0] color_source;
 reg  [ 1:0] color_source_rgb;
@@ -194,7 +195,8 @@ jtsala_gx400_cen u_cen(
 // dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
 // dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
 // are consumed by jtsala_main's init substitution, not inputs.
-// dipsw[30:27]=Sound Test track select (0=Off, see below).
+// dipsw[30:27]=Sound Test track select (0=Off, see below),
+// dipsw[31]=dedicated Sound Test entry mode (preset-set, see below).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -217,8 +219,13 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // the coin routine return immediately, and the start routine ($2C58)
 // still requires credit > 0 with no free-play bypass: the game truly
 // offers no Free Play, so the option keeps its MAME name "Disabled".
-assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service,
-               ~coin[1], ~coin[0] };
+// Dedicated Sound Test entries (dipsw[31], set by their presets):
+// coin/start are blocked so the attract loop runs forever as a
+// listening screen; D-pad/B drive the Sound Test instead.
+wire st_mode = dipsw_eff[31];
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16],
+               ~cab_1p[1] & ~st_mode, ~cab_1p[0] & ~st_mode, ~service,
+               ~coin[1] & ~st_mode, ~coin[0] & ~st_mode };
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
 // Pocket X (joystick[6]) asserts Shot and Missile together in both.
@@ -316,9 +323,9 @@ jtsala_colmix u_colmix(
 	.preLVBL  ( preLVBL          ),
 	.LHBL     ( LHBL             ),
 	.LVBL     ( LVBL             ),
-	.red      ( red              ),
-	.green    ( green            ),
-	.blue     ( blue             ),
+	.red      ( red_mix          ),
+	.green    ( green_mix        ),
+	.blue     ( blue_mix         ),
 	.gfx_en   ( gfx_en           )
 );
 
@@ -398,136 +405,55 @@ jtsala_gx400a_video u_video(
 
 
 // ---------------------------------------------------------------------------
-// Sound Test (Core Settings, interact id 24, dipsw bits [30:27],
-// ACTIVE-HIGH, 0 = Off = stock). Selecting a track injects its
-// BGM command into the sound board once the attract mode is up
-// (~8.5 s after reset: 1 s after the program's own sound init
-// at ~7.5 s, detected on the game link), and again ~5 s after
-// each game over. Injection never
-// happens while a game runs (ingame shadow from jtsala_main), and
-// starting a game retakes the music with the game's own stage BGM
-// command, so gameplay is untouched. Changing the selection in
-// Core Settings resets the core to attract like any other setting
-// (shell reset; the bits are excluded from dip_changed above so
-// no extra stretch), and Off restores stock attract silence/demo
-// sounds. Track codes were mapped in 68000 simulation by logging
-// every write to the sound latch ($0C0001) across attract, all
-// six stages, bosses, ending and game over, on Salamander (D),
-// Life Force (US) and Life Force (Japan): Salamander/Life Force
-// US share one code set, Life Force Japan (btn3) another, with
-// its own stage 2/4/5 themes (Thunderbolt / Slash Fighter /
-// Combat). Peace Again (ending) is only mapped on the
-// Salamander code set; on Life Force Japan that selection plays
-// Crystal Forever instead. Jingles play once; stage/boss themes
-// loop in the sound driver as in game.
+// Sound Test: Core Settings track select (dipsw[30:27]) and the
+// dedicated Sound Test menu entries (dipsw[31] mode bit, set by
+// their presets). All injection/navigation logic lives in
+// jtsala_soundtest; the dedicated entries also get a track-title
+// overlay bar (jtsala_soundtest_overlay) over the attract demo.
 // ---------------------------------------------------------------------------
-wire [3:0] sound_test = dipsw_eff[30:27];
-reg  [7:0] st_code;
-always @* begin
-    if( btn3 ) begin // Life Force (Japan)
-        case( sound_test )
-            4'd1: st_code = 8'h07; // Power of Anger
-            4'd2: st_code = 8'h09; // Thunderbolt
-            4'd3: st_code = 8'h17; // Planet Ratis
-            4'd4: st_code = 8'h1f; // Slash Fighter
-            4'd5: st_code = 8'h0c; // Combat
-            4'd6: st_code = 8'h1d; // Destroy Them All
-            4'd7: st_code = 8'h16; // Poison of Snake (boss)
-            4'd8: st_code = 8'h18; // Peace Again unmapped -> Crystal Forever
-            4'd9: st_code = 8'h18; // Crystal Forever (game over)
-            default: st_code = 8'h00;
-        endcase
-    end else begin // Salamander / Life Force (US)
-        case( sound_test )
-            4'd1: st_code = 8'h46; // Power of Anger
-            4'd2: st_code = 8'h49; // Fly High
-            4'd3: st_code = 8'h56; // Planet Ratis
-            4'd4: st_code = 8'h43; // Starfield
-            4'd5: st_code = 8'h42; // Burn the Wind
-            4'd6: st_code = 8'h5c; // Destroy Them All
-            4'd7: st_code = 8'h55; // Poison of Snake (boss)
-            4'd8: st_code = 8'h47; // Peace Again (ending)
-            4'd9: st_code = 8'h57; // Crystal Forever (game over)
-            default: st_code = 8'h00;
-        endcase
-    end
-end
+wire [3:0] st_track;
+wire       st_playing;
+wire [7:0] sndcode;
+wire       sndint;
 
-reg        vblank_d;
-reg        sndint_d;
-reg [10:0] st_frames;      // vblank count since reset / game over
-reg        st_done;        // injected for this attract spell
-reg        st_init_ff;     // program sent FF (sound init) this boot
-reg        st_init_done;   // program then sent 00: sound board ready
-reg        st_boot_done;   // first attract spell of this boot is over
-reg [17:0] st_pulse;       // injection pulse phase counter (~5 ms)
-reg        st_active;
-// Inject as early as safely possible. The program's own sound
-// init (FF, FF, 00) lands at frame ~451 (~7.5 s) on all five
-// versions; injecting before it would be stopped by that 00.
-// Detect the sequence on the game link and inject 60 frames
-// (~1 s) after it, so the track starts at ~8.5 s instead of
-// waiting out a fixed 660-frame (~11 s) margin. The 660-frame
-// path remains as a fallback if the sequence is ever missed.
-// After a game over, wait 300 frames (~5 s) so the game-over
-// jingle is not cut short, instead of the old ~11 s.
-wire       st_want = (sound_test != 4'd0) & ~ingame & ~st_done &
-                     ( (!st_boot_done & st_init_done &
-                        st_frames >= 11'd60) |
-                       (st_boot_done & st_frames >= 11'd300) |
-                       (st_frames >= 11'd660) );
-always @(posedge clk) begin
-    vblank_d <= vblank;
-    sndint_d <= sndint_game;
-    if( rst_int ) begin
-        st_frames    <= 11'd0;
-        st_done      <= 1'b0;
-        st_init_ff   <= 1'b0;
-        st_init_done <= 1'b0;
-        st_boot_done <= 1'b0;
-        st_pulse     <= 18'd0;
-        st_active    <= 1'b0;
-    end else begin
-        // Sound-init sequence detection on the game's own link:
-        // a sndint rise carrying FF, then a later rise carrying 00.
-        if( sndint_game & ~sndint_d & ~st_init_done ) begin
-            if( sndcode_game == 8'hff )
-                st_init_ff <= 1'b1;
-            else if( sndcode_game == 8'h00 && st_init_ff ) begin
-                st_init_done <= 1'b1;
-                st_frames    <= 11'd0;
-            end
-        end
-        if( ingame ) begin
-            st_frames    <= 11'd0;
-            st_done      <= 1'b0;
-            st_boot_done <= 1'b1;
-        end else if( vblank & ~vblank_d & st_frames != 11'h7ff &&
-                     !(sndint_game & ~sndint_d & ~st_init_done &&
-                       sndcode_game == 8'h00 && st_init_ff) ) begin
-            st_frames <= st_frames + 11'd1;
-        end
-        if( st_want & ~st_active ) begin
-            st_active <= 1'b1;
-            st_pulse  <= 18'd0;
-        end else if( st_active ) begin
-            st_pulse <= st_pulse + 18'd1;
-            if( st_pulse == 18'd262143 ) begin
-                st_active    <= 1'b0;
-                st_done      <= 1'b1;
-                st_boot_done <= 1'b1;
-            end
-        end
-    end
-end
-// Three phases: sndint low, then code + sndint high (the sound
-// board edge-detects the rise), then low again. The game pulses
-// sndint for a few NOPs; ~1.7 ms per phase is comfortably inside
-// what the Z80 IRQ handler accepts, and the mux only overrides
-// the link for the ~5 ms of the pulse.
-wire       st_phase_hi = st_active & (st_pulse[17:16] == 2'd1);
-wire [7:0] sndcode = st_active ? st_code : sndcode_game;
-wire       sndint  = st_active ? st_phase_hi : sndint_game;
+jtsala_soundtest u_soundtest(
+	.clk          ( clk            ),
+	.rst          ( rst_int        ),
+	.vblank       ( vblank         ),
+	.mode         ( st_mode        ),
+	.japan        ( btn3           ),
+	.ingame       ( ingame         ),
+	.dip_track    ( dipsw_eff[30:27] ),
+	.sndcode_game ( sndcode_game   ),
+	.sndint_game  ( sndint_game    ),
+	.btn_right    ( ~joystick1[0]  ),
+	.btn_left     ( ~joystick1[1]  ),
+	.btn_down     ( ~joystick1[2]  ),
+	.btn_up       ( ~joystick1[3]  ),
+	.btn_b        ( ~joystick1[4]  ),
+	.sndcode      ( sndcode        ),
+	.sndint       ( sndint         ),
+	.track        ( st_track       ),
+	.playing      ( st_playing     )
+);
+
+jtsala_soundtest_overlay u_soundtest_overlay(
+	.clk      ( clk        ),
+	.rst      ( rst_int    ),
+	.pxl_cen  ( pxl_cen    ),
+	.enable   ( st_mode    ),
+	.track    ( st_track   ),
+	.japan    ( btn3       ),
+	.playing  ( st_playing ),
+	.LHBL     ( LHBL       ),
+	.LVBL     ( LVBL       ),
+	.red_in   ( red_mix    ),
+	.green_in ( green_mix  ),
+	.blue_in  ( blue_mix   ),
+	.red      ( red        ),
+	.green    ( green      ),
+	.blue     ( blue       )
+);
 
 // ---------------------------------------------------------------------------
 // Salamander sound board (Z80 + YM2151 + K007232 + VLM5030). Its main-side
