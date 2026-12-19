@@ -71,6 +71,7 @@ wire [15:0] video_din, video_dout;
 wire        lds_n, uds_n, rw_n, sound_on_n, data_n;
 
 wire [ 4:0] red5, green5, blue5;
+wire [ 7:0] red_mix, green_mix, blue_mix;
 wire        preLHBL, preLVBL;
 wire [ 1:0] color_source;
 reg  [ 1:0] color_source_rgb;
@@ -284,8 +285,8 @@ jtnemsis_main u_main(
 
 	.joystick1           ( joystick1        ),
 	.joystick2           ( joystick2        ),
-	.coin                ( coin[1:0]        ),
-	.cab_1p              ( cab_1p[1:0]      ),
+	.coin                ( st_mode ? 2'b00 : coin[1:0]   ),
+	.cab_1p              ( st_mode ? 2'b00 : cab_1p[1:0] ),
 	.dipsw               ( dipsw[23:0]      ),
 	.start_loop          ( dipsw == 32'hffff_ffff ? 2'd0 : dipsw[25:24] ), // Start Loop, 0 = loop 1
 	.service             ( service          ),
@@ -392,6 +393,69 @@ jtnemsis_gx400a_video u_video(
 	.char_gfx_dout   ( char_gfx_dout   )
 );
 
+
+// ---------------------------------------------------------------------------
+// Sound Test: dedicated menu entry only (active-low dipsw[31]
+// mode bit, set by that entry's preset; dipsw[30:27] is the
+// starting track). Mode polarity is load-bearing: PocketOS
+// composes the DIP word from the interact variables starting
+// from all-ones, so a bit no variable covers stays 1. Normal
+// entries carry no Sound Test Mode variable, so bit 31 stays 1
+// there and coin/start/sound behave normally; only the Sound
+// Test entry preset drives it to 0 (Salamander hardware lesson,
+// 2026-12-19). Coin/start are blocked above in that entry and
+// a black track-list screen replaces the attract demo.
+// ---------------------------------------------------------------------------
+wire st_mode = ~dipsw[31];
+wire [3:0] st_track;
+wire       st_playing;
+wire       st_ready;
+wire [7:0] st_db;
+wire       st_data_n;
+wire       st_sound_on_n;
+
+jtnemsis_soundtest u_soundtest(
+	.clk             ( clk              ),
+	.rst             ( rst_int          ),
+	.vblank          ( vblank           ),
+	.mode            ( st_mode          ),
+	.dip_track       ( dipsw[30:27]     ),
+	.db_game         ( sound_db         ),
+	.data_n_game     ( data_n           ),
+	.sound_on_n_game ( sound_on_n       ),
+	.btn_right       ( ~joystick1[0]    ),
+	.btn_left        ( ~joystick1[1]    ),
+	.btn_down        ( ~joystick1[2]    ),
+	.btn_up          ( ~joystick1[3]    ),
+	.btn_b           ( ~joystick1[4]    ),
+	.joyana_l        ( joyana_l1        ),
+	.joyana_r        ( joyana_r1        ),
+	.db              ( st_db            ),
+	.data_n          ( st_data_n        ),
+	.sound_on_n      ( st_sound_on_n    ),
+	.track           ( st_track         ),
+	.playing         ( st_playing       ),
+	.ready_o         ( st_ready         )
+);
+
+jtnemsis_soundtest_overlay u_soundtest_overlay(
+	.clk      ( clk        ),
+	.rst      ( rst_int    ),
+	.pxl_cen  ( pxl_cen    ),
+	.enable   ( st_mode    ),
+	.track    ( st_track   ),
+	.playing  ( st_playing ),
+	.ready    ( st_ready   ),
+	.LHBL     ( LHBL       ),
+	.LVBL     ( LVBL       ),
+	.red_in   ( red_mix    ),
+	.green_in ( green_mix  ),
+	.blue_in  ( blue_mix   ),
+	.red      ( red        ),
+	.green    ( green      ),
+	.blue     ( blue       )
+);
+
 // ---------------------------------------------------------------------------
 // The sound board exposes native unsigned sources to JTFRAME's audio mixer.
 // ---------------------------------------------------------------------------
@@ -404,9 +468,9 @@ jtnemsis_sound u_sound(
 	.audio_div_cen    ( audio_div_cen     ),
 
 	.rst              ( rst_int           ),
-	.main_db          ( sound_db          ),
-	.data_n           ( data_n            ),
-	.sound_on_n       ( sound_on_n        ),
+	.main_db          ( st_db             ),
+	.data_n           ( st_data_n         ),
+	.sound_on_n       ( st_sound_on_n     ),
 
 	.jp_mode          ( jp_mode           ),
 	.vblank           ( vblank            ),
