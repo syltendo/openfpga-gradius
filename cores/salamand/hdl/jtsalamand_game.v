@@ -446,6 +446,8 @@ jtsala_soundtest u_soundtest(
 	.btn_down     ( ~joystick1[2]  ),
 	.btn_up       ( ~joystick1[3]  ),
 	.btn_b        ( ~joystick1[4]  ),
+	.joyana_l     ( joyana_l1      ),
+	.joyana_r     ( joyana_r1      ),
 	.sndcode      ( sndcode        ),
 	.sndint       ( sndint         ),
 	.track        ( st_track       ),

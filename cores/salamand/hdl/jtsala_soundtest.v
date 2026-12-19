@@ -23,7 +23,9 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //  mode bit, set by those entries' presets; dipsw[30:27] is the
 //  starting track). The first track auto-plays once the
 //  program's sound init has passed (~8.5 s after reset), then
-//  Left/Right (or Up/Down) change track instantly and B toggles
+//  the D-pad or either analog stick (docked pads) moves the
+//  selection instantly -- deadzone with hysteresis, auto-repeat
+//  while held -- and B toggles
 //  play/stop, with no core reset. The game's own sound link is
 //  gated once its sound init has passed, so attract demo
 //  SFX/voices do not overlay the music; coin/start are blocked
@@ -60,6 +62,8 @@ module jtsala_soundtest(
     input         btn_down,
     input         btn_up,
     input         btn_b,
+    input  [15:0] joyana_l,    // {Y,X} signed bytes, centre 0
+    input  [15:0] joyana_r,
     output [ 7:0] sndcode,
     output        sndint,
     output [ 3:0] track,       // current track 1-9 (overlay)
@@ -139,9 +143,94 @@ wire auto_want = mode & playing_reg & ~done &
 
 wire [4:0] btn = {btn_b, btn_up, btn_down, btn_left, btn_right};
 wire [4:0] btn_edge = btn & ~btn_d;
-wire ev_next = mode & (btn_edge[0] | btn_edge[2]); // Right / Down
-wire ev_prev = mode & (btn_edge[1] | btn_edge[3]); // Left / Up
 wire ev_play = mode & btn_edge[4];                 // B
+
+// Navigation: D-pad levels OR either analog stick past a
+// deadzone (signed axes, centre 0, right/down positive).
+// Hysteresis: a direction engages beyond +/-48 and releases
+// inside +/-24, so a resting or drifting stick cannot wander
+// the selection. While held, the step repeats after ~350 ms
+// and then every ~120 ms (frame-counted on vblank).
+wire signed [7:0] ana_lx = joyana_l[ 7:0];
+wire signed [7:0] ana_ly = joyana_l[15:8];
+wire signed [7:0] ana_rx = joyana_r[ 7:0];
+wire signed [7:0] ana_ry = joyana_r[15:8];
+wire ana_next_on  = ana_lx >  8'sd48 || ana_ly >  8'sd48 ||
+                    ana_rx >  8'sd48 || ana_ry >  8'sd48;
+wire ana_next_off = ana_lx <  8'sd24 && ana_ly <  8'sd24 &&
+                    ana_rx <  8'sd24 && ana_ry <  8'sd24;
+wire ana_prev_on  = ana_lx < -8'sd48 || ana_ly < -8'sd48 ||
+                    ana_rx < -8'sd48 || ana_ry < -8'sd48;
+wire ana_prev_off = ana_lx > -8'sd24 && ana_ly > -8'sd24 &&
+                    ana_rx > -8'sd24 && ana_ry > -8'sd24;
+reg ana_next_held, ana_prev_held;
+always @(posedge clk) begin
+    if( rst || !mode ) begin
+        ana_next_held <= 1'b0;
+        ana_prev_held <= 1'b0;
+    end else begin
+        if( ana_next_on )       ana_next_held <= 1'b1;
+        else if( ana_next_off ) ana_next_held <= 1'b0;
+        if( ana_prev_on )       ana_prev_held <= 1'b1;
+        else if( ana_prev_off ) ana_prev_held <= 1'b0;
+    end
+end
+wire nav_next = mode & (btn_right | btn_down | ana_next_held);
+wire nav_prev = mode & (btn_left  | btn_up   | ana_prev_held);
+reg        nav_next_d, nav_prev_d;
+reg [ 5:0] nav_timer;
+reg        ev_next_r, ev_prev_r;
+// D-pad presses step immediately on the button edge (a tap
+// shorter than a frame must not be lost); the frame FSM below
+// handles stick steps and auto-repeat for both. fired_* stops
+// the frame FSM from stepping a second time for a held D-pad
+// press that already stepped on its edge.
+wire dpad_next_edge = mode & (btn_edge[0] | btn_edge[2]);
+wire dpad_prev_edge = mode & (btn_edge[1] | btn_edge[3]);
+reg  fired_next, fired_prev;
+wire ev_next = ev_next_r | dpad_next_edge;
+wire ev_prev = ev_prev_r | (dpad_prev_edge & ~dpad_next_edge);
+always @(posedge clk) begin
+    if( rst ) begin
+        fired_next <= 1'b0;
+        fired_prev <= 1'b0;
+    end else begin
+        if( dpad_next_edge )       fired_next <= 1'b1;
+        else if( vblank & ~vblank_d ) fired_next <= 1'b0;
+        if( dpad_prev_edge )       fired_prev <= 1'b1;
+        else if( vblank & ~vblank_d ) fired_prev <= 1'b0;
+    end
+end
+always @(posedge clk) begin
+    ev_next_r <= 1'b0;
+    ev_prev_r <= 1'b0;
+    if( rst ) begin
+        nav_next_d <= 1'b0;
+        nav_prev_d <= 1'b0;
+        nav_timer  <= 6'd0;
+    end else if( vblank & ~vblank_d ) begin
+        nav_next_d <= nav_next;
+        nav_prev_d <= nav_prev;
+        if( (nav_next & ~nav_next_d & ~fired_next) ||
+            (nav_prev & ~nav_prev_d & ~fired_prev) ) begin
+            // Fresh stick push (or direction change): step now.
+            ev_next_r <= nav_next & ~nav_next_d & ~fired_next;
+            ev_prev_r <= nav_prev & ~nav_prev_d & ~fired_prev &
+                         ~(nav_next & ~nav_next_d & ~fired_next);
+            nav_timer <= 6'd0;
+        end else if( nav_next || nav_prev ) begin
+            if( nav_timer == 6'd21 || nav_timer == 6'd28 ||
+                nav_timer == 6'd35 || nav_timer == 6'd42 ) begin
+                ev_next_r <= nav_next;
+                ev_prev_r <= nav_prev & ~nav_next;
+            end
+            if( nav_timer != 6'd42 ) nav_timer <= nav_timer + 6'd1;
+            else                     nav_timer <= 6'd35;
+        end else begin
+            nav_timer <= 6'd0;
+        end
+    end
+end
 
 always @(posedge clk) begin
     vblank_d <= vblank;
