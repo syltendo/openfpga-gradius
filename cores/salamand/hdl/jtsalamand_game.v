@@ -84,6 +84,15 @@ assign st_dout = status_data;
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
 wire [23:0] dipsw_eff = dipsw == 32'hffff_ffff ? 24'h1742ff : dipsw[23:0];
+// Fast setting (Core Settings, interact id 21): spare DIP bit 21,
+// ACTIVE-HIGH -- 1 = On (CPU at 1.5x, see jtsala_gx400_cen),
+// 0 = Off (stock timing). Active-high so every existing default
+// word (24'h1742ff above and the preset Default words) already
+// means Off; no preset word changes needed. Bit 21 is not exposed
+// to the game (IN0/IN1/IN2 below never carry it), so no masking
+// is needed. Toggling it changes dipsw_eff, which pulses the
+// warm-reset stretch below like any other DIP change.
+wire        fast_cpu = dipsw_eff[21];
 reg  [23:0] dipsw_prev = 24'h1742ff;
 wire        dip_changed = dipsw_eff != dipsw_prev;
 
@@ -128,6 +137,7 @@ end
 jtsala_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
+	.cpu_fast            ( fast_cpu          ), // Fast On: CPU 1.5x
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
@@ -159,7 +169,8 @@ jtsala_gx400_cen u_cen(
 // dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
 // mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
-// 0=upright), dipsw[20]=button layout above.
+// 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
+// setting (1=On, CPU 1.5x; not a game input, see fast_cpu above).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
