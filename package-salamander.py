@@ -47,6 +47,37 @@ def add_controls(path, default):
     path.write_text(json.dumps(d, indent="\t") + "\n")
 
 
+def _add_list_var(path, var_id, name, mask, options, after_id):
+    """Insert/replace a persisted list variable driving dipsw bits
+    at 0xFA000000, right after the variable with id `after_id`
+    (before Default id 1015 when the anchor is missing).
+    Formatting mirrors the anchor variable already in the file
+    (core interact.json pads hex values and has no "value" field;
+    presets use short hex and carry "value": 0). `options` is a
+    list of (option name, dipsw word value) pairs."""
+    d = json.loads(path.read_text())
+    vs = [v for v in d["interact"]["variables"] if v.get("id") != var_id]
+    anchor = next((v for v in vs if v.get("id") == after_id), None)
+    padded = bool(anchor and len(anchor["options"][0]["value"]) > 8)
+    var = {"name": name, "id": var_id, "type": "list", "enabled": True,
+           "persist": True,
+           "address": anchor["address"] if anchor else "0xFA000000",
+           "defaultval": 0, "mask": mask,
+           "options": [{"name": opt_name,
+                        "value": f"0x{value:08X}" if padded else f"0x{value:X}"}
+                       for opt_name, value in options]}
+    if anchor is None or "value" in anchor:
+        var["value"] = 0
+    if anchor is not None:
+        idx = vs.index(anchor) + 1
+    else:
+        idx = next((i for i, v in enumerate(vs) if v.get("id") == 1015),
+                   len(vs))
+    vs.insert(idx, var)
+    d["interact"]["variables"] = vs
+    path.write_text(json.dumps(d, indent="\t") + "\n")
+
+
 def add_fast(path):
     """Fast variable (id 21) drives dipsw[21], ACTIVE-HIGH:
     1 = On (main CPU at 1.5x, 13.824 MHz -- see jtsala_gx400_cen),
@@ -54,32 +85,33 @@ def add_fast(path):
     default word (0x1742ff etc.) already means Off. Persistent,
     default Off, placed right after Controls (id 20) in the core
     interact.json and every preset. Like Controls it must be a
-    real persisted variable, not just a preset Default word bit.
-    Formatting mirrors the Controls variable already in the file
-    (core interact.json pads hex values and has no "value" field;
-    presets use short hex and carry "value": 0)."""
-    d = json.loads(path.read_text())
-    vs = [v for v in d["interact"]["variables"] if v.get("id") != 21]
-    ctl = next((v for v in vs if v.get("id") == 20), None)
-    padded = bool(ctl and len(ctl["options"][0]["value"]) > 8)
-    var = {"name": "Fast", "id": 21, "type": "list", "enabled": True,
-           "persist": True,
-           "address": ctl["address"] if ctl else "0xFA000000",
-           "defaultval": 0, "mask": "0xFFDFFFFF",
-           "options": [{"name": "Off",
-                        "value": "0x00000000" if padded else "0x0"},
-                       {"name": "On",
-                        "value": "0x00200000" if padded else "0x200000"}]}
-    if ctl is None or "value" in ctl:
-        var["value"] = 0
-    if ctl is not None:
-        idx = vs.index(ctl) + 1
-    else:
-        idx = next((i for i, v in enumerate(vs) if v.get("id") == 1015),
-                   len(vs))
-    vs.insert(idx, var)
-    d["interact"]["variables"] = vs
-    path.write_text(json.dumps(d, indent="\t") + "\n")
+    real persisted variable, not just a preset Default word bit."""
+    _add_list_var(path, 21, "Fast", "0xFFDFFFFF",
+                  [("Off", 0), ("On", 0x200000)], after_id=20)
+
+
+def add_start_stage(path):
+    """Start Stage variable (id 22) drives dipsw[24:22],
+    ACTIVE-HIGH: 0 = stage 1 .. 5 = stage 6 (see the
+    substitution in jtsala_main). Active-high so every existing
+    default word already means stage 1. Persistent, default
+    stage 1, placed right after Fast (id 21) in the core
+    interact.json and every preset, before Default (id 1015)."""
+    _add_list_var(path, 22, "Start Stage", "0xFE3FFFFF",
+                  [(str(stage), (stage - 1) << 22) for stage in range(1, 7)],
+                  after_id=21)
+
+
+def add_loop(path):
+    """Start Loop variable (id 23) drives dipsw[26:25],
+    ACTIVE-HIGH: 0 = loop 1 .. 3 = loop 4 (see the substitution
+    in jtsala_main). Active-high so every existing default word
+    already means loop 1. Persistent, default loop 1, placed
+    right after Start Stage (id 22) in the core interact.json
+    and every preset, before Default (id 1015)."""
+    _add_list_var(path, 23, "Start Loop", "0xF9FFFFFF",
+                  [(str(loop), (loop - 1) << 25) for loop in range(1, 5)],
+                  after_id=22)
 
 
 def dump(o):
@@ -110,15 +142,18 @@ def main(argv):
     # The salam3 stage tree carries the inherited Jotego icon --
     # never ship that one.
     shutil.copyfile(Path(__file__).parent / "icon.bin", core / "icon.bin")
-    # Core Settings: Controls (id 20) then Fast (id 21). The stage
-    # tree's core interact.json already carries Controls; add it
-    # only if missing, then always (re)add Fast after it.
+    # Core Settings: Controls (id 20), Fast (id 21), Start Stage
+    # (id 22), Start Loop (id 23). The stage tree's core
+    # interact.json already carries Controls; add it only if
+    # missing, then always (re)add the rest after it in order.
     core_interact = core / "interact.json"
     _ids = [v.get("id") for v in
             json.loads(core_interact.read_text())["interact"]["variables"]]
     if 20 not in _ids:
         add_controls(core_interact, 0)
     add_fast(core_interact)
+    add_start_stage(core_interact)
+    add_loop(core_interact)
     core_json = {"core": {
         "magic": "APF_VER_1",
         "metadata": {
@@ -155,7 +190,9 @@ def main(argv):
         "  Start on Start; Life Force (Japan) also has Power-up on Y\n"
         "* DIP switches in Core Settings (the game has no Free Play)\n"
         "* Fast in Core Settings (Off by default): On runs the main CPU\n"
-        "  at 1.5x to reduce slowdown; game speed and music stay stock\n\n"
+        "  at 1.5x to reduce slowdown; game speed and music stay stock\n"
+        "* Start Stage (1-6) and Start Loop (1-4) in Core Settings:\n"
+        "  a new game starts at the selected stage and loop\n\n"
         "Version 0.1.1 (beta)\n")
 
     # Platform
@@ -193,6 +230,8 @@ def main(argv):
                         pia / f"{sub}{name}.json")
         add_controls(pia / f"{sub}{name}.json", 1 if "Japan" in name else 0)
         add_fast(pia / f"{sub}{name}.json")
+        add_start_stage(pia / f"{sub}{name}.json")
+        add_loop(pia / f"{sub}{name}.json")
         mra = mra_dir / f"{src_name}.mra"
         if not mra.exists():
             mra = mra_dir / "_alternatives/_Salamander" / f"{src_name}.mra"
@@ -206,8 +245,11 @@ def main(argv):
 
     # Package assertions (release rules, Syl 2026-12-18): five MRAs
     # beside their instance JSONs, none in common/, zero .rom in a
-    # release zip, syltendo signature icon, Fast (id 21, default
-    # Off) after Controls in core + all five presets.
+    # release zip, syltendo signature icon, Controls/Fast/Start
+    # Stage/Start Loop (ids 20-23, in order, before Default 1015)
+    # in core + all five presets, with stock defaults (Fast Off,
+    # stage 1, loop 1) and preset Default words keeping bits
+    # 22-26 clear so they still mean stage 1 / loop 1.
     for name in VERSIONS + ALTERNATIVES:
         sub = "_alternatives/" if name in ALTERNATIVES else ""
         assert (inst / f"{sub}{name}.mra").exists(), f"MRA missing: {name}"
@@ -223,14 +265,28 @@ def main(argv):
             for n in VERSIONS + ALTERNATIVES]:
         vs = json.loads(pia_path.read_text())["interact"]["variables"]
         ids = [v.get("id") for v in vs]
-        fast = next(v for v in vs if v.get("id") == 21)
         assert ids.index(21) == ids.index(20) + 1, pia_path
-        assert fast["name"] == "Fast" and fast["persist"] is True
-        assert fast["defaultval"] == 0  # Off
-        assert fast["mask"] == "0xFFDFFFFF"
-        assert int(fast["address"], 16) == 0xFA000000
-        assert [o["name"] for o in fast["options"]] == ["Off", "On"]
-        assert [int(o["value"], 16) for o in fast["options"]] == [0, 0x200000]
+        assert ids.index(22) == ids.index(21) + 1, pia_path
+        assert ids.index(23) == ids.index(22) + 1, pia_path
+        if 1015 in ids:
+            assert ids.index(23) < ids.index(1015), pia_path
+            default = next(v for v in vs if v.get("id") == 1015)
+            assert default["defaultval"] & 0x07C00000 == 0, pia_path
+        for var_id, var_name, mask, opt_names, opt_values in [
+                (21, "Fast", "0xFFDFFFFF", ["Off", "On"], [0, 0x200000]),
+                (22, "Start Stage", "0xFE3FFFFF",
+                 ["1", "2", "3", "4", "5", "6"],
+                 [0, 0x400000, 0x800000, 0xC00000, 0x1000000, 0x1400000]),
+                (23, "Start Loop", "0xF9FFFFFF",
+                 ["1", "2", "3", "4"],
+                 [0, 0x2000000, 0x4000000, 0x6000000])]:
+            var = next(v for v in vs if v.get("id") == var_id)
+            assert var["name"] == var_name and var["persist"] is True
+            assert var["defaultval"] == 0  # stock: Off / stage 1 / loop 1
+            assert var["mask"] == mask
+            assert int(var["address"], 16) == 0xFA000000
+            assert [o["name"] for o in var["options"]] == opt_names
+            assert [int(o["value"], 16) for o in var["options"]] == opt_values
 
     rbf = core / BITSTREAM
     print(f"bitstream {rbf.stat().st_size} B md5 {hashlib.md5(rbf.read_bytes()).hexdigest()}")

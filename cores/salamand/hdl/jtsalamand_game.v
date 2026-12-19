@@ -83,18 +83,37 @@ assign st_dout = status_data;
 // Diagnostic forcing removed 2026-12-17: the fault was downstream in
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
-wire [23:0] dipsw_eff = dipsw == 32'hffff_ffff ? 24'h1742ff : dipsw[23:0];
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h0017_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
 // ACTIVE-HIGH -- 1 = On (CPU at 1.5x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
-// word (24'h1742ff above and the preset Default words) already
+// word (32'h001742ff above and the preset Default words) already
 // means Off; no preset word changes needed. Bit 21 is not exposed
 // to the game (IN0/IN1/IN2 below never carry it), so no masking
 // is needed. Toggling it changes dipsw_eff, which pulses the
 // warm-reset stretch below like any other DIP change.
 wire        fast_cpu = dipsw_eff[21];
-reg  [23:0] dipsw_prev = 24'h1742ff;
-wire        dip_changed = dipsw_eff != dipsw_prev;
+// Start Stage (interact id 22, bits [24:22]) and Start Loop
+// (interact id 23, bits [26:25]), both ACTIVE-HIGH with
+// 0 = stage 1 / loop 1, so every existing default word already
+// means stock. The substitution itself lives in jtsala_main
+// (armed by a new game start, applied to the init clears of the
+// stage/loop bytes); neither field is exposed to the game as an
+// input. Bits [31:27] remain unused.
+wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
+wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
+reg  [31:0] dipsw_prev = 32'h0017_42ff;
+// Start Stage/Loop bits are excluded from dip_changed: the
+// selection is only read at the next game start, so it must not
+// add a warm-reset stretch of its own. Note the Pocket shell
+// still pulses its own brief reset on ANY dipsw word change
+// (jtframe_pocket_cfg dipsw_rst, ORed into rst in
+// jtframe_pocket_base), so changing the selection in Core
+// Settings does restart the core to attract like any other
+// setting -- the new selection then applies at the next
+// coin/start. The exclusion keeps that to the shell's brief
+// pulse instead of the ~10 ms stretch below.
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h07c0_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
@@ -170,7 +189,10 @@ jtsala_gx400_cen u_cen(
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
 // mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
 // 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
-// setting (1=On, CPU 1.5x; not a game input, see fast_cpu above).
+// setting (1=On, CPU 1.5x; not a game input, see fast_cpu above),
+// dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
+// dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
+// are consumed by jtsala_main's init substitution, not inputs.
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -265,7 +287,9 @@ jtsala_main u_main(
 	.in0                 ( in0              ),
 	.in1                 ( in1              ),
 	.in2                 ( in2              ),
-	.dipsw               ( dipsw_eff         ),
+	.dipsw               ( dipsw_eff[23:0]   ),
+	.start_stage         ( start_stage       ),
+	.start_loop          ( start_loop        ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
 	.st_dout             ( st_main          )

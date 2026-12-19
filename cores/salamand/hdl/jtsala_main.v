@@ -89,6 +89,8 @@ module jtsala_main
     input  [ 7:0] in1,          // assembled in the game shell.
     input  [ 7:0] in2,
     input  [23:0] dipsw,        // [7:0]=DIPSW1 (SW1), [15:8]=DIPSW2 (SW2)
+    input  [ 2:0] start_stage,  // Start Stage select: 0 = stage 1 .. 5 = stage 6
+    input  [ 1:0] start_loop,   // Start Loop select:  0 = loop 1 .. 3 = loop 4
     input         dip_pause,
 
     input  [ 7:0] debug_bus,
@@ -341,6 +343,89 @@ always @(*) begin
 end
 
 // ---------------------------------------------------------------------------
+// Start Stage / Start Loop substitution (Core Settings, interact
+// ids 22/23; dipsw bits [24:22] / [26:25] decoded in the game
+// shell, active-high, 0 = stage 1 / loop 1 = stock).
+//
+// Verified in 68000 simulation on all five versions (same RAM
+// addresses everywhere): the stage byte $80044 (0-5 = stages 1-6,
+// 6 = loop-complete sentinel, 7 = title) and the loop byte
+// $801e4 (0 = loop 1) are cleared by consecutive game-init
+// substeps before stage setup reads them, and everything (char
+// upload, rank tables, orientation, terrain streaming) derives
+// from those two bytes at setup time -- no preload fixups are
+// needed, unlike Gradius. So substituting the two clear-writes
+// is the whole feature.
+//
+// Arming: a write of 1 to the in-game flag $80047 happens only
+// on a new game start (P1 or P2 first, including start during
+// the game-over countdown, which is a new game). Attract/demo
+// (which also executes both clears), join-in, buy-in lives and
+// stage/loop transitions never write it, so they behave exactly
+// as stock and keep the current stage/loop. After arming, the
+// first clr.b of $80044 (init sub0) takes the selected stage,
+// then the clr.b of $801e4 (init sub1) takes the selected loop
+// and disarms. A write of 0 to $80047 (game over) disarms as a
+// safety net. Stage 6 selected still completes into the ending
+// and loop+1 naturally (no failback). cpu_addr is the byte
+// address >> 1; even bytes ride the hi lane (UDS), odd the lo
+// lane (LDS).
+// ---------------------------------------------------------------------------
+
+wire workram_wr = ~workram_cs_n & ~rnw;
+wire arm_wr     = workram_wr & ~lds_n &
+                  cpu_addr == 23'h40023 & cpu_dout[7:0] == 8'd1; // $80047 = 1
+wire disarm_wr  = workram_wr & ~lds_n &
+                  cpu_addr == 23'h40023 & cpu_dout[7:0] == 8'd0; // $80047 = 0
+wire stage_wr   = workram_wr & ~uds_n & lds_n &
+                  cpu_addr == 23'h40022 & cpu_dout[15:8] == 8'd0; // clr.b $80044
+wire loop_wr    = workram_wr & ~uds_n & lds_n &
+                  cpu_addr == 23'h400f2 & cpu_dout[15:8] == 8'd0; // clr.b $801e4
+
+reg stage_armed;
+reg stage_done;
+reg loop_sub_hold;
+always @(posedge clk) begin
+    if( rst ) begin
+        stage_armed   <= 1'b0;
+        stage_done    <= 1'b0;
+        loop_sub_hold <= 1'b0;
+    end else begin
+        if( arm_wr ) begin
+            stage_armed <= 1'b1;
+            stage_done  <= 1'b0;
+        end else if( disarm_wr ) begin
+            stage_armed <= 1'b0;
+            stage_done  <= 1'b0;
+        end else if( stage_armed & stage_done & loop_wr ) begin
+            stage_armed <= 1'b0;
+        end
+        if( stage_armed & stage_wr )
+            stage_done <= 1'b1;
+
+        // A 68000 write strobe spans several clk cycles and the
+        // RAM writes on every one of them. The stage substitution
+        // needs no hold (still armed across its strobe), but the
+        // loop substitution disarms, so keep substituting until
+        // the loop write strobe ends; otherwise its later cycles
+        // would overwrite the loop with the stock clear value 0.
+        if( stage_armed & stage_done & loop_wr )
+            loop_sub_hold <= 1'b1;
+        else if( ~loop_wr )
+            loop_sub_hold <= 1'b0;
+    end
+end
+
+// Clamp the stage select to 0-5: 6 is the loop-complete sentinel
+// and 7 the title screen (the interact list only offers 1-6).
+wire [2:0] start_stage_clamped = start_stage > 3'd5 ? 3'd0 : start_stage;
+wire stage_sub = stage_armed & stage_wr;
+wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
+wire [15:0] ram_din = loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
+                      stage_sub ? { 5'b0, start_stage_clamped, cpu_dout[7:0] } :
+                                  cpu_dout;
+
+// ---------------------------------------------------------------------------
 // Instances
 // ---------------------------------------------------------------------------
 
@@ -404,7 +489,7 @@ jtframe_ram #( .AW(14) ) u_ram_lo(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[14:1]               ),
-	.data   ( cpu_dout[ 7:0]               ),
+	.data   ( ram_din[ 7:0]                ),
 	.we     ( ram_lo_we ),
 	.q      ( ram_lo_dout                  )
 );
@@ -413,7 +498,7 @@ jtframe_ram #( .AW(14) ) u_ram_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
 	.addr   ( cpu_addr[14:1]               ),
-	.data   ( cpu_dout[15:8]               ),
+	.data   ( ram_din[15:8]                ),
 	.we     ( ram_hi_we ),
 	.q      ( ram_hi_dout                  )
 );
