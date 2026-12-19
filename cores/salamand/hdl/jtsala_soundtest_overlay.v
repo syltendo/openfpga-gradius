@@ -13,6 +13,11 @@
 // the LHBL rising edge while !LVBL and resets while LVBL. RGB
 // alignment against the registered colmix output is approximate
 // (within a pixel); this only affects the bar/text position.
+//
+// One shared font lookup serves all three lines (only one line is
+// active at a time) and characters come from case functions rather
+// than wide string vectors: the first version's three font copies
+// plus 128-bit string muxes made Quartus fit time explode.
 `default_nettype none
 
 module jtsala_soundtest_overlay(input clk, input rst, input pxl_cen, input enable, input [3:0] track, input japan, input playing, input LHBL, input LVBL, input [7:0] red_in, input [7:0] green_in, input [7:0] blue_in, output [7:0] red, output [7:0] green, output [7:0] blue);
@@ -40,43 +45,319 @@ always @(posedge clk) begin
 end
 
 // ------------------------------------------------------------ text content
-reg [8*16-1:0] title;
-reg [4:0]      title_len;
-
-always @* begin
-    case ({japan, track})
-        // Salamander (world)
-        5'b0_0001: begin title = "POWER OF ANGER";    title_len = 5'd14; end
-        5'b0_0010: begin title = "FLY HIGH";          title_len = 5'd8;  end
-        5'b0_0011: begin title = "PLANET RATIS";      title_len = 5'd12; end
-        5'b0_0100: begin title = "STARFIELD";         title_len = 5'd9;  end
-        5'b0_0101: begin title = "BURN THE WIND";     title_len = 5'd13; end
-        5'b0_0110: begin title = "DESTROY THEM ALL";  title_len = 5'd16; end
-        5'b0_0111: begin title = "POISON OF SNAKE";   title_len = 5'd15; end
-        5'b0_1000: begin title = "PEACE AGAIN";       title_len = 5'd11; end
-        5'b0_1001: begin title = "CRYSTAL FOREVER";   title_len = 5'd15; end
-        // Life Force (Japan); track 8 is unused there
-        5'b1_0001: begin title = "POWER OF ANGER";    title_len = 5'd14; end
-        5'b1_0010: begin title = "THUNDERBOLT";       title_len = 5'd11; end
-        5'b1_0011: begin title = "PLANET RATIS";      title_len = 5'd12; end
-        5'b1_0100: begin title = "SLASH FIGHTER";     title_len = 5'd13; end
-        5'b1_0101: begin title = "COMBAT";            title_len = 5'd6;  end
-        5'b1_0110: begin title = "DESTROY THEM ALL";  title_len = 5'd16; end
-        5'b1_0111: begin title = "POISON OF SNAKE";   title_len = 5'd15; end
-        5'b1_1000: begin title = "CRYSTAL FOREVER";   title_len = 5'd15; end
-        5'b1_1001: begin title = "CRYSTAL FOREVER";   title_len = 5'd15; end
-        default:   begin title = "---";               title_len = 5'd3;  end
+function [4:0] title_len(input jp, input [3:0] t);
+    case ({jp, t})
+            {1'b0,4'd1}: title_len = 5'd14;
+            {1'b0,4'd2}: title_len = 5'd8;
+            {1'b0,4'd3}: title_len = 5'd12;
+            {1'b0,4'd4}: title_len = 5'd9;
+            {1'b0,4'd5}: title_len = 5'd13;
+            {1'b0,4'd6}: title_len = 5'd16;
+            {1'b0,4'd7}: title_len = 5'd15;
+            {1'b0,4'd8}: title_len = 5'd11;
+            {1'b0,4'd9}: title_len = 5'd15;
+            {1'b1,4'd1}: title_len = 5'd14;
+            {1'b1,4'd2}: title_len = 5'd11;
+            {1'b1,4'd3}: title_len = 5'd12;
+            {1'b1,4'd4}: title_len = 5'd13;
+            {1'b1,4'd5}: title_len = 5'd6;
+            {1'b1,4'd6}: title_len = 5'd16;
+            {1'b1,4'd7}: title_len = 5'd15;
+            {1'b1,4'd8}: title_len = 5'd15;
+            {1'b1,4'd9}: title_len = 5'd15;
+        default: title_len = 5'd3;
     endcase
-end
+endfunction
+
+function [7:0] title_char(input jp, input [3:0] t, input [4:0] idx);
+    case ({jp, t, idx})
+            {1'b0,4'd1,5'd0}: title_char = "P";
+            {1'b0,4'd1,5'd1}: title_char = "O";
+            {1'b0,4'd1,5'd2}: title_char = "W";
+            {1'b0,4'd1,5'd3}: title_char = "E";
+            {1'b0,4'd1,5'd4}: title_char = "R";
+            {1'b0,4'd1,5'd5}: title_char = " ";
+            {1'b0,4'd1,5'd6}: title_char = "O";
+            {1'b0,4'd1,5'd7}: title_char = "F";
+            {1'b0,4'd1,5'd8}: title_char = " ";
+            {1'b0,4'd1,5'd9}: title_char = "A";
+            {1'b0,4'd1,5'd10}: title_char = "N";
+            {1'b0,4'd1,5'd11}: title_char = "G";
+            {1'b0,4'd1,5'd12}: title_char = "E";
+            {1'b0,4'd1,5'd13}: title_char = "R";
+            {1'b0,4'd2,5'd0}: title_char = "F";
+            {1'b0,4'd2,5'd1}: title_char = "L";
+            {1'b0,4'd2,5'd2}: title_char = "Y";
+            {1'b0,4'd2,5'd3}: title_char = " ";
+            {1'b0,4'd2,5'd4}: title_char = "H";
+            {1'b0,4'd2,5'd5}: title_char = "I";
+            {1'b0,4'd2,5'd6}: title_char = "G";
+            {1'b0,4'd2,5'd7}: title_char = "H";
+            {1'b0,4'd3,5'd0}: title_char = "P";
+            {1'b0,4'd3,5'd1}: title_char = "L";
+            {1'b0,4'd3,5'd2}: title_char = "A";
+            {1'b0,4'd3,5'd3}: title_char = "N";
+            {1'b0,4'd3,5'd4}: title_char = "E";
+            {1'b0,4'd3,5'd5}: title_char = "T";
+            {1'b0,4'd3,5'd6}: title_char = " ";
+            {1'b0,4'd3,5'd7}: title_char = "R";
+            {1'b0,4'd3,5'd8}: title_char = "A";
+            {1'b0,4'd3,5'd9}: title_char = "T";
+            {1'b0,4'd3,5'd10}: title_char = "I";
+            {1'b0,4'd3,5'd11}: title_char = "S";
+            {1'b0,4'd4,5'd0}: title_char = "S";
+            {1'b0,4'd4,5'd1}: title_char = "T";
+            {1'b0,4'd4,5'd2}: title_char = "A";
+            {1'b0,4'd4,5'd3}: title_char = "R";
+            {1'b0,4'd4,5'd4}: title_char = "F";
+            {1'b0,4'd4,5'd5}: title_char = "I";
+            {1'b0,4'd4,5'd6}: title_char = "E";
+            {1'b0,4'd4,5'd7}: title_char = "L";
+            {1'b0,4'd4,5'd8}: title_char = "D";
+            {1'b0,4'd5,5'd0}: title_char = "B";
+            {1'b0,4'd5,5'd1}: title_char = "U";
+            {1'b0,4'd5,5'd2}: title_char = "R";
+            {1'b0,4'd5,5'd3}: title_char = "N";
+            {1'b0,4'd5,5'd4}: title_char = " ";
+            {1'b0,4'd5,5'd5}: title_char = "T";
+            {1'b0,4'd5,5'd6}: title_char = "H";
+            {1'b0,4'd5,5'd7}: title_char = "E";
+            {1'b0,4'd5,5'd8}: title_char = " ";
+            {1'b0,4'd5,5'd9}: title_char = "W";
+            {1'b0,4'd5,5'd10}: title_char = "I";
+            {1'b0,4'd5,5'd11}: title_char = "N";
+            {1'b0,4'd5,5'd12}: title_char = "D";
+            {1'b0,4'd6,5'd0}: title_char = "D";
+            {1'b0,4'd6,5'd1}: title_char = "E";
+            {1'b0,4'd6,5'd2}: title_char = "S";
+            {1'b0,4'd6,5'd3}: title_char = "T";
+            {1'b0,4'd6,5'd4}: title_char = "R";
+            {1'b0,4'd6,5'd5}: title_char = "O";
+            {1'b0,4'd6,5'd6}: title_char = "Y";
+            {1'b0,4'd6,5'd7}: title_char = " ";
+            {1'b0,4'd6,5'd8}: title_char = "T";
+            {1'b0,4'd6,5'd9}: title_char = "H";
+            {1'b0,4'd6,5'd10}: title_char = "E";
+            {1'b0,4'd6,5'd11}: title_char = "M";
+            {1'b0,4'd6,5'd12}: title_char = " ";
+            {1'b0,4'd6,5'd13}: title_char = "A";
+            {1'b0,4'd6,5'd14}: title_char = "L";
+            {1'b0,4'd6,5'd15}: title_char = "L";
+            {1'b0,4'd7,5'd0}: title_char = "P";
+            {1'b0,4'd7,5'd1}: title_char = "O";
+            {1'b0,4'd7,5'd2}: title_char = "I";
+            {1'b0,4'd7,5'd3}: title_char = "S";
+            {1'b0,4'd7,5'd4}: title_char = "O";
+            {1'b0,4'd7,5'd5}: title_char = "N";
+            {1'b0,4'd7,5'd6}: title_char = " ";
+            {1'b0,4'd7,5'd7}: title_char = "O";
+            {1'b0,4'd7,5'd8}: title_char = "F";
+            {1'b0,4'd7,5'd9}: title_char = " ";
+            {1'b0,4'd7,5'd10}: title_char = "S";
+            {1'b0,4'd7,5'd11}: title_char = "N";
+            {1'b0,4'd7,5'd12}: title_char = "A";
+            {1'b0,4'd7,5'd13}: title_char = "K";
+            {1'b0,4'd7,5'd14}: title_char = "E";
+            {1'b0,4'd8,5'd0}: title_char = "P";
+            {1'b0,4'd8,5'd1}: title_char = "E";
+            {1'b0,4'd8,5'd2}: title_char = "A";
+            {1'b0,4'd8,5'd3}: title_char = "C";
+            {1'b0,4'd8,5'd4}: title_char = "E";
+            {1'b0,4'd8,5'd5}: title_char = " ";
+            {1'b0,4'd8,5'd6}: title_char = "A";
+            {1'b0,4'd8,5'd7}: title_char = "G";
+            {1'b0,4'd8,5'd8}: title_char = "A";
+            {1'b0,4'd8,5'd9}: title_char = "I";
+            {1'b0,4'd8,5'd10}: title_char = "N";
+            {1'b0,4'd9,5'd0}: title_char = "C";
+            {1'b0,4'd9,5'd1}: title_char = "R";
+            {1'b0,4'd9,5'd2}: title_char = "Y";
+            {1'b0,4'd9,5'd3}: title_char = "S";
+            {1'b0,4'd9,5'd4}: title_char = "T";
+            {1'b0,4'd9,5'd5}: title_char = "A";
+            {1'b0,4'd9,5'd6}: title_char = "L";
+            {1'b0,4'd9,5'd7}: title_char = " ";
+            {1'b0,4'd9,5'd8}: title_char = "F";
+            {1'b0,4'd9,5'd9}: title_char = "O";
+            {1'b0,4'd9,5'd10}: title_char = "R";
+            {1'b0,4'd9,5'd11}: title_char = "E";
+            {1'b0,4'd9,5'd12}: title_char = "V";
+            {1'b0,4'd9,5'd13}: title_char = "E";
+            {1'b0,4'd9,5'd14}: title_char = "R";
+            {1'b1,4'd1,5'd0}: title_char = "P";
+            {1'b1,4'd1,5'd1}: title_char = "O";
+            {1'b1,4'd1,5'd2}: title_char = "W";
+            {1'b1,4'd1,5'd3}: title_char = "E";
+            {1'b1,4'd1,5'd4}: title_char = "R";
+            {1'b1,4'd1,5'd5}: title_char = " ";
+            {1'b1,4'd1,5'd6}: title_char = "O";
+            {1'b1,4'd1,5'd7}: title_char = "F";
+            {1'b1,4'd1,5'd8}: title_char = " ";
+            {1'b1,4'd1,5'd9}: title_char = "A";
+            {1'b1,4'd1,5'd10}: title_char = "N";
+            {1'b1,4'd1,5'd11}: title_char = "G";
+            {1'b1,4'd1,5'd12}: title_char = "E";
+            {1'b1,4'd1,5'd13}: title_char = "R";
+            {1'b1,4'd2,5'd0}: title_char = "T";
+            {1'b1,4'd2,5'd1}: title_char = "H";
+            {1'b1,4'd2,5'd2}: title_char = "U";
+            {1'b1,4'd2,5'd3}: title_char = "N";
+            {1'b1,4'd2,5'd4}: title_char = "D";
+            {1'b1,4'd2,5'd5}: title_char = "E";
+            {1'b1,4'd2,5'd6}: title_char = "R";
+            {1'b1,4'd2,5'd7}: title_char = "B";
+            {1'b1,4'd2,5'd8}: title_char = "O";
+            {1'b1,4'd2,5'd9}: title_char = "L";
+            {1'b1,4'd2,5'd10}: title_char = "T";
+            {1'b1,4'd3,5'd0}: title_char = "P";
+            {1'b1,4'd3,5'd1}: title_char = "L";
+            {1'b1,4'd3,5'd2}: title_char = "A";
+            {1'b1,4'd3,5'd3}: title_char = "N";
+            {1'b1,4'd3,5'd4}: title_char = "E";
+            {1'b1,4'd3,5'd5}: title_char = "T";
+            {1'b1,4'd3,5'd6}: title_char = " ";
+            {1'b1,4'd3,5'd7}: title_char = "R";
+            {1'b1,4'd3,5'd8}: title_char = "A";
+            {1'b1,4'd3,5'd9}: title_char = "T";
+            {1'b1,4'd3,5'd10}: title_char = "I";
+            {1'b1,4'd3,5'd11}: title_char = "S";
+            {1'b1,4'd4,5'd0}: title_char = "S";
+            {1'b1,4'd4,5'd1}: title_char = "L";
+            {1'b1,4'd4,5'd2}: title_char = "A";
+            {1'b1,4'd4,5'd3}: title_char = "S";
+            {1'b1,4'd4,5'd4}: title_char = "H";
+            {1'b1,4'd4,5'd5}: title_char = " ";
+            {1'b1,4'd4,5'd6}: title_char = "F";
+            {1'b1,4'd4,5'd7}: title_char = "I";
+            {1'b1,4'd4,5'd8}: title_char = "G";
+            {1'b1,4'd4,5'd9}: title_char = "H";
+            {1'b1,4'd4,5'd10}: title_char = "T";
+            {1'b1,4'd4,5'd11}: title_char = "E";
+            {1'b1,4'd4,5'd12}: title_char = "R";
+            {1'b1,4'd5,5'd0}: title_char = "C";
+            {1'b1,4'd5,5'd1}: title_char = "O";
+            {1'b1,4'd5,5'd2}: title_char = "M";
+            {1'b1,4'd5,5'd3}: title_char = "B";
+            {1'b1,4'd5,5'd4}: title_char = "A";
+            {1'b1,4'd5,5'd5}: title_char = "T";
+            {1'b1,4'd6,5'd0}: title_char = "D";
+            {1'b1,4'd6,5'd1}: title_char = "E";
+            {1'b1,4'd6,5'd2}: title_char = "S";
+            {1'b1,4'd6,5'd3}: title_char = "T";
+            {1'b1,4'd6,5'd4}: title_char = "R";
+            {1'b1,4'd6,5'd5}: title_char = "O";
+            {1'b1,4'd6,5'd6}: title_char = "Y";
+            {1'b1,4'd6,5'd7}: title_char = " ";
+            {1'b1,4'd6,5'd8}: title_char = "T";
+            {1'b1,4'd6,5'd9}: title_char = "H";
+            {1'b1,4'd6,5'd10}: title_char = "E";
+            {1'b1,4'd6,5'd11}: title_char = "M";
+            {1'b1,4'd6,5'd12}: title_char = " ";
+            {1'b1,4'd6,5'd13}: title_char = "A";
+            {1'b1,4'd6,5'd14}: title_char = "L";
+            {1'b1,4'd6,5'd15}: title_char = "L";
+            {1'b1,4'd7,5'd0}: title_char = "P";
+            {1'b1,4'd7,5'd1}: title_char = "O";
+            {1'b1,4'd7,5'd2}: title_char = "I";
+            {1'b1,4'd7,5'd3}: title_char = "S";
+            {1'b1,4'd7,5'd4}: title_char = "O";
+            {1'b1,4'd7,5'd5}: title_char = "N";
+            {1'b1,4'd7,5'd6}: title_char = " ";
+            {1'b1,4'd7,5'd7}: title_char = "O";
+            {1'b1,4'd7,5'd8}: title_char = "F";
+            {1'b1,4'd7,5'd9}: title_char = " ";
+            {1'b1,4'd7,5'd10}: title_char = "S";
+            {1'b1,4'd7,5'd11}: title_char = "N";
+            {1'b1,4'd7,5'd12}: title_char = "A";
+            {1'b1,4'd7,5'd13}: title_char = "K";
+            {1'b1,4'd7,5'd14}: title_char = "E";
+            {1'b1,4'd8,5'd0}: title_char = "C";
+            {1'b1,4'd8,5'd1}: title_char = "R";
+            {1'b1,4'd8,5'd2}: title_char = "Y";
+            {1'b1,4'd8,5'd3}: title_char = "S";
+            {1'b1,4'd8,5'd4}: title_char = "T";
+            {1'b1,4'd8,5'd5}: title_char = "A";
+            {1'b1,4'd8,5'd6}: title_char = "L";
+            {1'b1,4'd8,5'd7}: title_char = " ";
+            {1'b1,4'd8,5'd8}: title_char = "F";
+            {1'b1,4'd8,5'd9}: title_char = "O";
+            {1'b1,4'd8,5'd10}: title_char = "R";
+            {1'b1,4'd8,5'd11}: title_char = "E";
+            {1'b1,4'd8,5'd12}: title_char = "V";
+            {1'b1,4'd8,5'd13}: title_char = "E";
+            {1'b1,4'd8,5'd14}: title_char = "R";
+            {1'b1,4'd9,5'd0}: title_char = "C";
+            {1'b1,4'd9,5'd1}: title_char = "R";
+            {1'b1,4'd9,5'd2}: title_char = "Y";
+            {1'b1,4'd9,5'd3}: title_char = "S";
+            {1'b1,4'd9,5'd4}: title_char = "T";
+            {1'b1,4'd9,5'd5}: title_char = "A";
+            {1'b1,4'd9,5'd6}: title_char = "L";
+            {1'b1,4'd9,5'd7}: title_char = " ";
+            {1'b1,4'd9,5'd8}: title_char = "F";
+            {1'b1,4'd9,5'd9}: title_char = "O";
+            {1'b1,4'd9,5'd10}: title_char = "R";
+            {1'b1,4'd9,5'd11}: title_char = "E";
+            {1'b1,4'd9,5'd12}: title_char = "V";
+            {1'b1,4'd9,5'd13}: title_char = "E";
+            {1'b1,4'd9,5'd14}: title_char = "R";
+        default: title_char = " ";
+    endcase
+endfunction
+
+function [7:0] hint_char(input [4:0] idx);
+    case (idx)
+            5'd0: hint_char = "<";
+            5'd1: hint_char = " ";
+            5'd2: hint_char = ">";
+            5'd3: hint_char = " ";
+            5'd4: hint_char = "T";
+            5'd5: hint_char = "R";
+            5'd6: hint_char = "A";
+            5'd7: hint_char = "C";
+            5'd8: hint_char = "K";
+            5'd9: hint_char = " ";
+            5'd10: hint_char = " ";
+            5'd11: hint_char = " ";
+            5'd12: hint_char = "B";
+            5'd13: hint_char = " ";
+            5'd14: hint_char = "P";
+            5'd15: hint_char = "L";
+            5'd16: hint_char = "A";
+            5'd17: hint_char = "Y";
+            5'd18: hint_char = "/";
+            5'd19: hint_char = "S";
+            5'd20: hint_char = "T";
+            5'd21: hint_char = "O";
+            5'd22: hint_char = "P";
+        default: hint_char = " ";
+    endcase
+endfunction
 
 wire [7:0] digit = (track >= 4'd1 && track <= 4'd9) ?
                    (8'h30 + {4'd0, track}) : "-";
 
-// 21 characters: "SOUND TEST n  PLAYING" / "SOUND TEST n  STOPPED"
-wire [8*21-1:0] line1 = {"SOUND TEST ", digit, "  ",
-                          playing ? "PLAYING" : "STOPPED"};
-// 23 characters
-wire [8*23-1:0] hint  = "< > TRACK   B PLAY/STOP";
+// "SOUND TEST n  PLAYING" / "SOUND TEST n  STOPPED", 21 chars
+function [7:0] line1_char(input [4:0] idx, input [7:0] dig, input play);
+    case (idx)
+        5'd0: line1_char = "S"; 5'd1: line1_char = "O";
+        5'd2: line1_char = "U"; 5'd3: line1_char = "N";
+        5'd4: line1_char = "D"; 5'd5: line1_char = " ";
+        5'd6: line1_char = "T"; 5'd7: line1_char = "E";
+        5'd8: line1_char = "S"; 5'd9: line1_char = "T";
+        5'd10: line1_char = " ";
+        5'd11: line1_char = dig;
+        5'd12: line1_char = " "; 5'd13: line1_char = " ";
+        5'd14: line1_char = play ? "P" : "S";
+        5'd15: line1_char = play ? "L" : "T";
+        5'd16: line1_char = play ? "A" : "O";
+        5'd17: line1_char = play ? "Y" : "P";
+        5'd18: line1_char = play ? "I" : "P";
+        5'd19: line1_char = play ? "N" : "E";
+        5'd20: line1_char = play ? "G" : "D";
+        default: line1_char = " ";
+    endcase
+endfunction
 
 // ------------------------------------------------------------ font ROM
 // 5x7 glyphs, rows top to bottom, leftmost pixel is the MSB of each row.
@@ -146,18 +427,17 @@ wire       in1   = in_bar && (y >= 9'd190) && (y < 9'd197) &&
                    (x >= 9'd65) && (x < 9'd191);
 wire [8:0] rel1  = x - 9'd65;
 wire [4:0] idx1  = rel1 / 6;
-wire [4:0] idx1c = (idx1 > 5'd20) ? 5'd20 : idx1;
 wire [2:0] col1  = rel1 % 6;
-wire [2:0] row1  = y[2:0] - 3'd6; // y-190, valid while in1 (190 = 23*8+6)
+wire [2:0] row1  = y[2:0] - 3'd6; // y-190, valid while in1
 
 // Title: x2, cell 12 px, centered on its length
-wire [8:0] title_w = {4'd0, title_len} * 9'd12;
+wire [4:0] tlen    = title_len(japan, track);
+wire [8:0] title_w = {tlen, 3'b000} + {1'b0, tlen, 2'b00}; // len*12
 wire [8:0] start2  = (9'd256 - title_w) >> 1;
 wire       in2     = in_bar && (y >= 9'd199) && (y < 9'd213) &&
                      (x >= start2) && (x < start2 + title_w);
 wire [8:0] rel2    = x - start2;
 wire [4:0] idx2    = rel2 / 12;
-wire [4:0] idx2c   = (idx2 >= title_len) ? (title_len - 5'd1) : idx2;
 wire [2:0] col2    = (rel2 % 12) >> 1;
 wire [2:0] row2    = (y - 9'd199) >> 1;
 
@@ -166,37 +446,31 @@ wire       in3   = in_bar && (y >= 9'd215) && (y < 9'd222) &&
                    (x >= 9'd59) && (x < 9'd197);
 wire [8:0] rel3  = x - 9'd59;
 wire [4:0] idx3  = rel3 / 6;
-wire [4:0] idx3c = (idx3 > 5'd22) ? 5'd22 : idx3;
 wire [2:0] col3  = rel3 % 6;
-wire [2:0] row3  = y[2:0] - 3'd7; // y-215, valid while in3 (215 = 26*8+7)
+wire [2:0] row3  = y[2:0] - 3'd7; // y-215, valid while in3
 
-// Character fetch (strings are right-aligned in their vectors)
-reg [7:0] ch1, ch2, ch3;
-always @* begin
-    ch1 = line1[((8'd20 - {3'd0, idx1c}) << 3) +: 8];
-    ch2 = title[(({3'd0, ((title_len - 5'd1) - idx2c)}) << 3) +: 8];
-    ch3 = hint [((8'd22 - {3'd0, idx3c}) << 3) +: 8];
-end
-
-wire pix1 = in1 && font_pixel(ch1, row1, col1);
-wire pix2 = in2 && font_pixel(ch2, row2, col2);
-wire pix3 = in3 && font_pixel(ch3, row3, col3);
+// One shared font lookup: only one line is active at a time.
+wire [7:0] ch  = in2 ? title_char(japan, track, idx2) :
+                 in1 ? line1_char(idx1, digit, playing) :
+                       hint_char(idx3);
+wire [2:0] row = in2 ? row2 : in1 ? row1 : row3;
+wire [2:0] col = in2 ? col2 : in1 ? col1 : col3;
+wire       pix = (in1 || in2 || in3) && font_pixel(ch, row, col);
 
 // ------------------------------------------------------------ output
 reg [7:0] r_out, g_out, b_out;
 always @* begin
     if (!in_bar) begin
-        // Disabled (or above the bar): pass the game picture through.
         r_out = red_in;
         g_out = green_in;
         b_out = blue_in;
     end else if (y == 9'd188) begin
         r_out = 8'd0;   g_out = 8'd160; b_out = 8'd192; // top border
-    end else if (pix2) begin
+    end else if (pix && in2) begin
         r_out = 8'd255; g_out = 8'd255; b_out = 8'd255; // title, white
-    end else if (pix1) begin
+    end else if (pix && in1) begin
         r_out = 8'd255; g_out = 8'd208; b_out = 8'd64;  // header, amber
-    end else if (pix3) begin
+    end else if (pix) begin
         r_out = 8'd160; g_out = 8'd200; b_out = 8'd255; // hint, pale blue
     end else begin
         r_out = 8'd0;   g_out = 8'd0;   b_out = 8'd0;   // bar, black
