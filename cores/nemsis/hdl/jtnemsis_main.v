@@ -128,7 +128,8 @@ reg         dtack_n;
 reg  [ 2:0] ipl_n;
 wire [ 1:0] input_mux_sel;
 wire [ 7:0] input_mux_a, input_mux_b, input_mux_c, input_mux_d;
-wire        dtack_other_n, dtack_vzure_objram_n, dtack_vram_chara_n;
+wire        dtack_other_ff_n, dtack_vzure_objram_n, dtack_vram_chara_n;
+wire        dtack_other_n;
 wire        idt, vzure_objram_cs_n, vram_chara_cs_n, lanes_idle, clk6_1h_2h;
 wire        u11k_q0, u11k_q1, u11k_q2, u11k_q3;
 wire        u11k_q4, u11k_q5, u11k_q6, u11k_q7;
@@ -273,7 +274,8 @@ assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joys
 // DIP3 byte as the game reads it; bits 20-22 carry the Start Stage
 // selection below and are masked back to their idle (all-ones) state
 // so the game only ever sees the three real DIP3 switches.
-assign input_mux_d = dipsw[23:16] | 8'h70;
+// Bit 23 carries the Fast setting (below), masked like 20-22.
+assign input_mux_d = dipsw[23:16] | 8'hf0;
 
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
 // Start Stage selection, exposed as a Core Setting on Pocket through
@@ -544,6 +546,20 @@ end
 // 
 // ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
 // ** [LS153] @ 16E                                   **
+// --- Gradius Pocket addition: Fast setting ---------------------------
+// Spare DIP bit 23, active-low like Turbo Fire / Start Stage:
+// 1 = Off (power-on default, stock timing), 0 = On.
+// On = CPU at 1.5x (see jtnemsis_gx400_cen, wired in the game
+// shell from the same bit) plus zero-wait DTACK for the RAM/IO region
+// below. Stock, that region waits for the next clk6 edge (the 17E top
+// flop), so a faster CPU would spend part of its gain waiting on video
+// edges; combinational lanes_idle removes that wait, as already proven
+// on Salamander. PROM still waits for SDRAM, scroll/object and
+// video/char RAM keep their video-timed paths. Game speed is
+// frame-locked, so this only recovers dropped frames.
+wire fast_cpu = ~dipsw[23];
+assign dtack_other_n = fast_cpu ? lanes_idle : dtack_other_ff_n;
+
 always @(*) begin
 	case( { prom_cs_n & data_cs_n, vzure_objram_cs_n, vram_chara_cs_n } )
 		3'b011:  dtack_n = ( lanes_idle | ~(tail_sel ? tail_ok : main_ok) ); // PROM (add ROM OK signal to wait for SDRAM ready)
@@ -672,7 +688,7 @@ jtframe_ff u_17e_top(
 	.set     ( lanes_idle        ),
 	.clr     ( 1'b0         ),
 	.din     ( lanes_idle        ),
-	.q       ( dtack_other_n ),
+	.q       ( dtack_other_ff_n ),
 	.qn      (              )
 );
 

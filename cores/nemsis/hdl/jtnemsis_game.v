@@ -131,6 +131,7 @@ wire        main_sram_we   = sram_clr ? 1'b1          : snd_sram_we;
 jtnemsis_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
+	.cpu_fast           ( ~dipsw[23]        ), // Fast On
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
