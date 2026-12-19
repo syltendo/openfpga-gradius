@@ -85,7 +85,10 @@ assign st_dout = status_data;
 // Diagnostic forcing removed 2026-12-17: the fault was downstream in
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
-wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h0017_42ff : dipsw;
+// Sentinel word bit 31 is 1: Sound Test mode is ACTIVE-LOW on
+// dipsw[31] (see st_mode below), so the pre-write word must read
+// as normal play, not as a Sound Test entry.
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h8017_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
 // ACTIVE-HIGH -- 1 = On (CPU at 1.5x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
@@ -104,7 +107,7 @@ wire        fast_cpu = dipsw_eff[21];
 // input. Bits [31:27] remain unused.
 wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
 wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
-reg  [31:0] dipsw_prev = 32'h0017_42ff;
+reg  [31:0] dipsw_prev = 32'h8017_42ff;
 // Start Stage/Loop bits are excluded from dip_changed: the
 // selection is only read at the next game start, so it must not
 // add a warm-reset stretch of its own. Note the Pocket shell
@@ -195,8 +198,8 @@ jtsala_gx400_cen u_cen(
 // dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
 // dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
 // are consumed by jtsala_main's init substitution, not inputs.
-// dipsw[30:27]=Sound Test track select (0=Off, see below),
-// dipsw[31]=dedicated Sound Test entry mode (preset-set, see below).
+// dipsw[30:27]=Sound Test starting track (dedicated entries only),
+// dipsw[31]=Sound Test entry mode, ACTIVE-LOW (preset-set, see below).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -219,10 +222,21 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // the coin routine return immediately, and the start routine ($2C58)
 // still requires credit > 0 with no free-play bypass: the game truly
 // offers no Free Play, so the option keeps its MAME name "Disabled".
-// Dedicated Sound Test entries (dipsw[31], set by their presets):
-// coin/start are blocked so the attract loop runs forever as a
-// listening screen; D-pad/B drive the Sound Test instead.
-wire st_mode = dipsw_eff[31];
+// Dedicated Sound Test entries: coin/start are blocked and a
+// black track-list screen replaces the attract demo (overlay
+// below); D-pad/B drive the Sound Test instead.
+// Mode is ACTIVE-LOW on dipsw[31] -- 0 = Sound Test entry,
+// 1 = normal play. This polarity is load-bearing: PocketOS
+// composes the DIP word from the interact variables starting
+// from all-ones, so a bit no variable covers stays 1 (the same
+// mechanism that kept Life Force Japan in the 2-button layout
+// until Controls became a real variable). Normal entries carry
+// no Sound Test Mode variable, so bit 31 stays 1 there and the
+// game plays normally; only the two Sound Test entry presets
+// drive it to 0. With the original active-high polarity the
+// uncovered bit read as Sound Test mode in EVERY entry and
+// coin/start were blocked in normal play (hardware 2026-12-19).
+wire st_mode = ~dipsw_eff[31];
 assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16],
                ~cab_1p[1] & ~st_mode, ~cab_1p[0] & ~st_mode, ~service,
                ~coin[1] & ~st_mode, ~coin[0] & ~st_mode };
@@ -405,14 +419,16 @@ jtsala_gx400a_video u_video(
 
 
 // ---------------------------------------------------------------------------
-// Sound Test: Core Settings track select (dipsw[30:27]) and the
-// dedicated Sound Test menu entries (dipsw[31] mode bit, set by
-// their presets). All injection/navigation logic lives in
-// jtsala_soundtest; the dedicated entries also get a track-title
-// overlay bar (jtsala_soundtest_overlay) over the attract demo.
+// Sound Test: dedicated menu entries only (active-low dipsw[31]
+// mode bit, set by their presets; dipsw[30:27] is the starting
+// track). There is no Core Settings track select on normal
+// entries. All injection/navigation logic lives in
+// jtsala_soundtest; the entries show a black track-list screen
+// (jtsala_soundtest_overlay) instead of the attract demo.
 // ---------------------------------------------------------------------------
 wire [3:0] st_track;
 wire       st_playing;
+wire       st_ready;
 wire [7:0] sndcode;
 wire       sndint;
 
@@ -422,7 +438,6 @@ jtsala_soundtest u_soundtest(
 	.vblank       ( vblank         ),
 	.mode         ( st_mode        ),
 	.japan        ( btn3           ),
-	.ingame       ( ingame         ),
 	.dip_track    ( dipsw_eff[30:27] ),
 	.sndcode_game ( sndcode_game   ),
 	.sndint_game  ( sndint_game    ),
@@ -445,6 +460,7 @@ jtsala_soundtest_overlay u_soundtest_overlay(
 	.track    ( st_track   ),
 	.japan    ( btn3       ),
 	.playing  ( st_playing ),
+	.ready    ( st_ready    ),
 	.LHBL     ( LHBL       ),
 	.LVBL     ( LVBL       ),
 	.red_in   ( red_mix    ),

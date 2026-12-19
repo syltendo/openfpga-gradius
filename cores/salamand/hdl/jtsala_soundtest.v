@@ -19,22 +19,17 @@ You can read the whole license file at http://www.gnu.org/licenses/
 //================================================================================
 //  Sound Test: BGM injection into the sound board link.
 //
-//  Two ways in, same injection mechanism:
-//  - Core Settings track select (dipsw[30:27], 0 = Off): the
-//    selected track is injected once attract mode is up (~8.5 s
-//    after reset, 1 s after the program's own sound init at
-//    ~7.5 s, detected on the game link) and again ~5 s after
-//    each game over. Injection never happens while a game runs
-//    (ingame shadow from jtsala_main); starting a game retakes
-//    the music with the game's own stage BGM command.
-//  - Dedicated Sound Test menu entries (dipsw[31] mode bit, set
-//    by those entries' presets): the first track auto-plays
-//    after boot, then Left/Right (or Up/Down) change track
-//    instantly and B toggles play/stop, with no core reset.
-//    The game's own sound link is gated once its sound init
-//    has passed, so attract demo SFX/voices do not overlay the
-//    music; coin/start are blocked in jtsalamand_game, so the
-//    attract loop runs forever as a listening screen.
+//  Dedicated Sound Test menu entries only (active-low dipsw[31]
+//  mode bit, set by those entries' presets; dipsw[30:27] is the
+//  starting track). The first track auto-plays once the
+//  program's sound init has passed (~8.5 s after reset), then
+//  Left/Right (or Up/Down) change track instantly and B toggles
+//  play/stop, with no core reset. The game's own sound link is
+//  gated once its sound init has passed, so attract demo
+//  SFX/voices do not overlay the music; coin/start are blocked
+//  in jtsalamand_game and a black track-list screen replaces
+//  the attract demo (jtsala_soundtest_overlay). Normal entries
+//  never inject: there is no Core Settings track select.
 //
 //  Track codes were mapped in 68000 simulation by logging every
 //  write to the sound latch ($0C0001) across attract, all six
@@ -57,7 +52,6 @@ module jtsala_soundtest(
     input         vblank,
     input         mode,        // dedicated Sound Test entry (dipsw[31])
     input         japan,       // Life Force (Japan) code set / titles
-    input         ingame,
     input  [ 3:0] dip_track,   // Core Settings track select, 0 = Off
     input  [ 7:0] sndcode_game,
     input         sndint_game,
@@ -69,7 +63,8 @@ module jtsala_soundtest(
     output [ 7:0] sndcode,
     output        sndint,
     output [ 3:0] track,       // current track 1-9 (overlay)
-    output        playing
+    output        playing,
+    output        ready_o      // sound init passed, injection live
 );
 
 function [7:0] track_code(input [3:0] t, input jp);
@@ -117,10 +112,9 @@ endfunction
 reg        vblank_d;
 reg        sndint_d;
 reg [10:0] frames;       // vblank count since reset / game over / init
-reg        done;         // injected for this attract spell (setting mode)
+reg        done;         // first track injected this boot
 reg        init_ff;      // program sent FF (sound init) this boot
 reg        init_done;    // program then sent 00: sound board ready
-reg        boot_done;    // first attract spell of this boot is over
 reg [17:0] pulse;        // injection pulse phase counter (~5 ms)
 reg        active;
 reg [ 7:0] pulse_code;
@@ -138,14 +132,10 @@ assign playing = playing_reg;
 // (~1 s) after it, so the track starts at ~8.5 s instead of
 // waiting out a fixed 660-frame (~11 s) margin. The 660-frame
 // path remains as a fallback if the sequence is ever missed.
-// After a game over (setting mode), wait 300 frames (~5 s) so
-// the game-over jingle is not cut short.
 wire ready = init_done & (frames >= 11'd60);
-wire auto_want = mode ? (playing_reg & ~done & (ready | (frames >= 11'd660)))
-                      : ((dip_track != 4'd0) & ~ingame & ~done &
-                         ( (!boot_done & ready) |
-                           (boot_done & (frames >= 11'd300)) |
-                           (frames >= 11'd660) ));
+assign ready_o = ready;
+wire auto_want = mode & playing_reg & ~done &
+                 (ready | (frames >= 11'd660));
 
 wire [4:0] btn = {btn_b, btn_up, btn_down, btn_left, btn_right};
 wire [4:0] btn_edge = btn & ~btn_d;
@@ -162,14 +152,11 @@ always @(posedge clk) begin
         done        <= 1'b0;
         init_ff     <= 1'b0;
         init_done   <= 1'b0;
-        boot_done   <= 1'b0;
         pulse       <= 18'd0;
         active      <= 1'b0;
         pulse_code  <= 8'd0;
-        // Dedicated entries preset dip_track to the first track;
-        // a track chosen in Core Settings is honoured as the
-        // starting track. Track 8 does not exist on Life Force
-        // (Japan).
+        // Dedicated entries preset dip_track to the starting
+        // track. Track 8 does not exist on Life Force (Japan).
         track_reg   <= dip_track == 4'd0 ? 4'd1 :
                        (japan && dip_track == 4'd8) ? 4'd9 : dip_track;
         playing_reg <= 1'b1;
@@ -184,11 +171,7 @@ always @(posedge clk) begin
                 frames    <= 11'd0;
             end
         end
-        if( ingame && !mode ) begin
-            frames    <= 11'd0;
-            done      <= 1'b0;
-            boot_done <= 1'b1;
-        end else if( vblank & ~vblank_d & frames != 11'h7ff &&
+        if( vblank & ~vblank_d & frames != 11'h7ff &&
                      !(sndint_game & ~sndint_d & ~init_done &&
                        sndcode_game == 8'h00 && init_ff) ) begin
             frames <= frames + 11'd1;
@@ -199,7 +182,6 @@ always @(posedge clk) begin
             if( pulse == 18'd262143 ) begin
                 active    <= 1'b0;
                 done      <= 1'b1;
-                boot_done <= 1'b1;
             end
         end else if( ev_next || ev_prev ) begin
             track_reg   <= ev_next ? track_next(track_reg, japan)
@@ -225,7 +207,7 @@ always @(posedge clk) begin
         end else if( auto_want ) begin
             active     <= 1'b1;
             pulse      <= 18'd0;
-            pulse_code <= track_code(mode ? track_reg : dip_track, japan);
+            pulse_code <= track_code(track_reg, japan);
         end
     end
 end
