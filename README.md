@@ -22,8 +22,8 @@ No ROMs are included in this repo.
 
 | Pocket button | Game |
 |---|---|
-| A | Fire |
-| B | Bomb |
+| B | Fire (Shot) |
+| A | Bomb (Missile) |
 | Y | Power-up |
 | X | Fire + Bomb combo |
 
