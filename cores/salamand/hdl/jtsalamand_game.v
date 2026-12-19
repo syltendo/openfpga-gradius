@@ -40,14 +40,12 @@ wire        chacs_n, objram_n, vcs2, vcs1, vzcs;
 wire        h1_n, h2, v256, vblank;
 
 wire [15:1] video_addr;
-wire [ 7:0] sndcode_game;
-wire        sndint_game;
-wire        ingame;
+wire [ 7:0] sndcode;
+wire        sndint;
 wire [15:0] video_din, video_dout;
 wire        lds_n, uds_n, rw_n;
 
 wire [ 4:0] red5, green5, blue5;
-wire [ 7:0] red_mix, green_mix, blue_mix;
 wire        preLHBL, preLVBL;
 wire [ 1:0] color_source;
 reg  [ 1:0] color_source_rgb;
@@ -85,10 +83,7 @@ assign st_dout = status_data;
 // Diagnostic forcing removed 2026-12-17: the fault was downstream in
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
-// Sentinel word bit 31 is 1: Sound Test mode is ACTIVE-LOW on
-// dipsw[31] (see st_mode below), so the pre-write word must read
-// as normal play, not as a Sound Test entry.
-wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h8017_42ff : dipsw;
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h0017_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
 // ACTIVE-HIGH -- 1 = On (CPU at 1.5x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
@@ -107,7 +102,7 @@ wire        fast_cpu = dipsw_eff[21];
 // input. Bits [31:27] remain unused.
 wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
 wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
-reg  [31:0] dipsw_prev = 32'h8017_42ff;
+reg  [31:0] dipsw_prev = 32'h0017_42ff;
 // Start Stage/Loop bits are excluded from dip_changed: the
 // selection is only read at the next game start, so it must not
 // add a warm-reset stretch of its own. Note the Pocket shell
@@ -118,7 +113,7 @@ reg  [31:0] dipsw_prev = 32'h8017_42ff;
 // setting -- the new selection then applies at the next
 // coin/start. The exclusion keeps that to the shell's brief
 // pulse instead of the ~10 ms stretch below.
-wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h7fc0_0000) != 32'd0;
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h07c0_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
@@ -198,8 +193,6 @@ jtsala_gx400_cen u_cen(
 // dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
 // dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
 // are consumed by jtsala_main's init substitution, not inputs.
-// dipsw[30:27]=Sound Test starting track (dedicated entries only),
-// dipsw[31]=Sound Test entry mode, ACTIVE-LOW (preset-set, see below).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -222,24 +215,8 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // the coin routine return immediately, and the start routine ($2C58)
 // still requires credit > 0 with no free-play bypass: the game truly
 // offers no Free Play, so the option keeps its MAME name "Disabled".
-// Dedicated Sound Test entries: coin/start are blocked and a
-// black track-list screen replaces the attract demo (overlay
-// below); D-pad/B drive the Sound Test instead.
-// Mode is ACTIVE-LOW on dipsw[31] -- 0 = Sound Test entry,
-// 1 = normal play. This polarity is load-bearing: PocketOS
-// composes the DIP word from the interact variables starting
-// from all-ones, so a bit no variable covers stays 1 (the same
-// mechanism that kept Life Force Japan in the 2-button layout
-// until Controls became a real variable). Normal entries carry
-// no Sound Test Mode variable, so bit 31 stays 1 there and the
-// game plays normally; only the two Sound Test entry presets
-// drive it to 0. With the original active-high polarity the
-// uncovered bit read as Sound Test mode in EVERY entry and
-// coin/start were blocked in normal play (hardware 2026-12-19).
-wire st_mode = ~dipsw_eff[31];
-assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16],
-               ~cab_1p[1] & ~st_mode, ~cab_1p[0] & ~st_mode, ~service,
-               ~coin[1] & ~st_mode, ~coin[0] & ~st_mode };
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~cab_1p[1], ~cab_1p[0], ~service,
+               ~coin[1], ~coin[0] };
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
 // Pocket X (joystick[6]) asserts Shot and Missile together in both.
@@ -291,9 +268,8 @@ jtsala_main u_main(
 	.ioctl_din           ( ioctl_din        ),
 	`endif
 
-	.sndcode             ( sndcode_game     ),
-	.sndint              ( sndint_game      ),
-	.ingame              ( ingame           ),
+	.sndcode             ( sndcode          ),
+	.sndint              ( sndint           ),
 
 	.video_addr          ( video_addr       ),
 	.video_din           ( video_dout       ),
@@ -337,9 +313,9 @@ jtsala_colmix u_colmix(
 	.preLVBL  ( preLVBL          ),
 	.LHBL     ( LHBL             ),
 	.LVBL     ( LVBL             ),
-	.red      ( red_mix          ),
-	.green    ( green_mix        ),
-	.blue     ( blue_mix         ),
+	.red      ( red              ),
+	.green    ( green            ),
+	.blue     ( blue             ),
 	.gfx_en   ( gfx_en           )
 );
 
@@ -415,62 +391,6 @@ jtsala_gx400a_video u_video(
 	.char_cpu_dout   ( char_dout       ),
 	.char_gfx_addr   ( char_gfx_addr   ),
 	.char_gfx_dout   ( char_gfx_dout   )
-);
-
-
-// ---------------------------------------------------------------------------
-// Sound Test: dedicated menu entries only (active-low dipsw[31]
-// mode bit, set by their presets; dipsw[30:27] is the starting
-// track). There is no Core Settings track select on normal
-// entries. All injection/navigation logic lives in
-// jtsala_soundtest; the entries show a black track-list screen
-// (jtsala_soundtest_overlay) instead of the attract demo.
-// ---------------------------------------------------------------------------
-wire [3:0] st_track;
-wire       st_playing;
-wire       st_ready;
-wire [7:0] sndcode;
-wire       sndint;
-
-jtsala_soundtest u_soundtest(
-	.clk          ( clk            ),
-	.rst          ( rst_int        ),
-	.vblank       ( vblank         ),
-	.mode         ( st_mode        ),
-	.japan        ( btn3           ),
-	.dip_track    ( dipsw_eff[30:27] ),
-	.sndcode_game ( sndcode_game   ),
-	.sndint_game  ( sndint_game    ),
-	.btn_right    ( ~joystick1[0]  ),
-	.btn_left     ( ~joystick1[1]  ),
-	.btn_down     ( ~joystick1[2]  ),
-	.btn_up       ( ~joystick1[3]  ),
-	.btn_b        ( ~joystick1[4]  ),
-	.joyana_l     ( joyana_l1      ),
-	.joyana_r     ( joyana_r1      ),
-	.sndcode      ( sndcode        ),
-	.sndint       ( sndint         ),
-	.track        ( st_track       ),
-	.playing      ( st_playing     )
-);
-
-jtsala_soundtest_overlay u_soundtest_overlay(
-	.clk      ( clk        ),
-	.rst      ( rst_int    ),
-	.pxl_cen  ( pxl_cen    ),
-	.enable   ( st_mode    ),
-	.track    ( st_track   ),
-	.japan    ( btn3       ),
-	.playing  ( st_playing ),
-	.ready    ( st_ready    ),
-	.LHBL     ( LHBL       ),
-	.LVBL     ( LVBL       ),
-	.red_in   ( red_mix    ),
-	.green_in ( green_mix  ),
-	.blue_in  ( blue_mix   ),
-	.red      ( red        ),
-	.green    ( green      ),
-	.blue     ( blue       )
 );
 
 // ---------------------------------------------------------------------------

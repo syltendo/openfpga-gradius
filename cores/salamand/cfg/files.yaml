@@ -1,8 +1,6 @@
 salamand:
   - get:
       - jtsalamand_game.v
-      - jtsala_soundtest.v
-      - jtsala_soundtest_overlay.v
       - jtsala_video_bram_if.v
       - jtsala_palram_if.v
       - jtsala_main.yaml
