@@ -101,6 +101,7 @@ module jtnemsis_main
     input  [ 1:0] coin,
     input  [ 1:0] cab_1p,
     input  [23:0] dipsw,
+    input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
     input         service,
     input         dip_pause,
 
@@ -364,13 +365,42 @@ wire disarm_wr = ~lds_n &
       (addon_wr & ((cpu_addr == 23'h38002 & cpu_dout[7:0] >= 8'd4) |
                    (cpu_addr == 23'h38021 & cpu_dout[7:0] == 8'd0))) );
 
+// Start Loop selection (dipsw bits 25:24, active-high, 0 = loop 1
+// so existing default/persisted words already mean stock; the
+// all-ones pre-write sentinel is guarded in jtnemsis_game).
+// Gradius has no loop variable: difficulty derives from the
+// stages-completed counter at 0x602d7 (JP 0x702d7), cleared at
+// player init and incremented once per stage clear. Presetting
+// it to 0 / 7 / 14 reproduces loops 1 / 2 / 3 exactly -- rank
+// and suicide bullets (none / ~50% / 100%) derive from it, and a
+// natural loop transition strips power and resets the rank
+// timer, so a fresh preset start equals arriving naked at loop
+// N stage 1. Verified in 68000 simulation (World + JP, combo
+// with Start Stage, attract/continue/death untouched).
+// The counter is cleared 2-3 times in the armed window, in both
+// player blocks (P1 0x602d7, P2 0x60317; JP +0x10000), so every
+// clear-write while loop_armed is substituted, idempotently.
+// loop_armed has its own flag because the area write disarms
+// stage_armed before some of those clears.
+wire [7:0] loop_preset = start_loop == 2'd1 ? 8'd7 :
+                         start_loop == 2'd0 ? 8'd0 : 8'd14;
+wire d7_wr = ~lds_n & cpu_dout[7:0] == 8'd0 &
+    ( (ram_wr   & (cpu_addr == 23'h3016b | cpu_addr == 23'h3018b)) |
+      (addon_wr & (cpu_addr == 23'h3816b | cpu_addr == 23'h3818b)) );
+reg loop_armed;
+
 reg stage_armed;
 reg stage_sub_hold;
 always @(posedge clk) begin
     if( rst ) begin
         stage_armed    <= 1'b0;
         stage_sub_hold <= 1'b0;
+        loop_armed     <= 1'b0;
     end else begin
+        if( arm_wr )
+            loop_armed <= 1'b1;
+        else if( disarm_wr )
+            loop_armed <= 1'b0;
         if( arm_wr )
             stage_armed <= 1'b1;
         else if( area_wr | disarm_wr )
@@ -390,7 +420,8 @@ end
 wire stage_sub = area_wr & (stage_armed | stage_sub_hold);
 // The parameter writes keep stage_armed set (only the area write
 // disarms), so they need no hold register across their strobe.
-wire [15:0] ram_din = stage_sub            ? { 11'd0, start_area } :
+wire [15:0] ram_din = loop_armed & d7_wr   ? { cpu_dout[15:8], loop_preset } :
+                      stage_sub            ? { 11'd0, start_area } :
                       stage_armed & c1_wr  ? { cpu_dout[15:8], 7'd0, start_c1 } :
                       stage_armed & d0_wr  ? { 8'd0, start_d0 } :
                                              cpu_dout;

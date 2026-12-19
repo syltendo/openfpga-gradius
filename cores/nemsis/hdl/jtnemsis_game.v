@@ -287,6 +287,7 @@ jtnemsis_main u_main(
 	.coin                ( coin[1:0]        ),
 	.cab_1p              ( cab_1p[1:0]      ),
 	.dipsw               ( dipsw[23:0]      ),
+	.start_loop          ( dipsw == 32'hffff_ffff ? 2'd0 : dipsw[25:24] ), // Start Loop, 0 = loop 1
 	.service             ( service          ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
