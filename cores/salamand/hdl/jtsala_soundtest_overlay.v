@@ -422,32 +422,55 @@ endfunction
 wire in_bar = enable && (x < 9'd256) &&
               (y >= 9'd188) && (y < 9'd224);
 
-// Line 1: x1, cell 6 px, 21 chars = 126 px, start x = 65
-wire       in1   = in_bar && (y >= 9'd190) && (y < 9'd197) &&
-                   (x >= 9'd65) && (x < 9'd191);
-wire [8:0] rel1  = x - 9'd65;
-wire [4:0] idx1  = rel1 / 6;
-wire [2:0] col1  = rel1 % 6;
-wire [2:0] row1  = y[2:0] - 3'd6; // y-190, valid while in1
+// Character index/column counters, advanced with x on pxl_cen so
+// they always match the current pixel. No dividers: the first
+// versions' /6 and /12 geometry plus wide string muxes made
+// Quartus fit time explode (CI runs >25 min vs ~7 min stock).
+reg [4:0] idx1, idx2, idx3;
+reg [2:0] col1, col3;
+reg [3:0] col12;
 
-// Title: x2, cell 12 px, centered on its length
 wire [4:0] tlen    = title_len(japan, track);
 wire [8:0] title_w = {tlen, 3'b000} + {1'b0, tlen, 2'b00}; // len*12
 wire [8:0] start2  = (9'd256 - title_w) >> 1;
-wire       in2     = in_bar && (y >= 9'd199) && (y < 9'd213) &&
-                     (x >= start2) && (x < start2 + title_w);
-wire [8:0] rel2    = x - start2;
-wire [4:0] idx2    = rel2 / 12;
-wire [2:0] col2    = (rel2 % 12) >> 1;
-wire [2:0] row2    = (y - 9'd199) >> 1;
 
-// Hint: x1, cell 6 px, 23 chars = 138 px, start x = 59
-wire       in3   = in_bar && (y >= 9'd215) && (y < 9'd222) &&
-                   (x >= 9'd59) && (x < 9'd197);
-wire [8:0] rel3  = x - 9'd59;
-wire [4:0] idx3  = rel3 / 6;
-wire [2:0] col3  = rel3 % 6;
-wire [2:0] row3  = y[2:0] - 3'd7; // y-215, valid while in3
+always @(posedge clk) begin
+    if (rst || LHBL) begin
+        idx1 <= 5'd0; col1 <= 3'd0;
+        idx2 <= 5'd0; col12 <= 4'd0;
+        idx3 <= 5'd0; col3 <= 3'd0;
+    end else if (pxl_cen) begin
+        // Line 1: cell 6 px from x=65
+        if (x == 9'd64) begin idx1 <= 5'd0; col1 <= 3'd0; end
+        else if (x >= 9'd65 && x < 9'd190) begin
+            if (col1 == 3'd5) begin col1 <= 3'd0; idx1 <= idx1 + 5'd1; end
+            else col1 <= col1 + 3'd1;
+        end
+        // Title: cell 12 px from start2
+        if (x == start2 - 9'd1) begin idx2 <= 5'd0; col12 <= 4'd0; end
+        else if (x >= start2 && x < start2 + title_w - 9'd1) begin
+            if (col12 == 4'd11) begin col12 <= 4'd0; idx2 <= idx2 + 5'd1; end
+            else col12 <= col12 + 4'd1;
+        end
+        // Hint: cell 6 px from x=59
+        if (x == 9'd58) begin idx3 <= 5'd0; col3 <= 3'd0; end
+        else if (x >= 9'd59 && x < 9'd196) begin
+            if (col3 == 3'd5) begin col3 <= 3'd0; idx3 <= idx3 + 5'd1; end
+            else col3 <= col3 + 3'd1;
+        end
+    end
+end
+
+wire in1 = in_bar && (y >= 9'd190) && (y < 9'd197) &&
+           (x >= 9'd65) && (x < 9'd191);
+wire [2:0] row1 = y[2:0] - 3'd6; // y-190, valid while in1
+wire in2 = in_bar && (y >= 9'd199) && (y < 9'd213) &&
+           (x >= start2) && (x < start2 + title_w);
+wire [2:0] col2 = col12[3:1];
+wire [2:0] row2 = (y - 9'd199) >> 1;
+wire in3 = in_bar && (y >= 9'd215) && (y < 9'd222) &&
+           (x >= 9'd59) && (x < 9'd197);
+wire [2:0] row3 = y[2:0] - 3'd7; // y-215, valid while in3
 
 // One shared font lookup: only one line is active at a time.
 wire [7:0] ch  = in2 ? title_char(japan, track, idx2) :
@@ -477,9 +500,17 @@ always @* begin
     end
 end
 
-assign red   = r_out;
-assign green = g_out;
-assign blue  = b_out;
+// Registered output: breaks the counter->char->font->RGB path at
+// one master clock (1/8 pixel), uniformly for bar and passthrough.
+reg [7:0] red_r, green_r, blue_r;
+always @(posedge clk) begin
+    red_r   <= r_out;
+    green_r <= g_out;
+    blue_r  <= b_out;
+end
+assign red   = red_r;
+assign green = green_r;
+assign blue  = blue_r;
 
 endmodule
 `default_nettype wire
