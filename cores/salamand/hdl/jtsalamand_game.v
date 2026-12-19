@@ -90,7 +90,7 @@ assign st_dout = status_data;
 // as normal play, not as a Sound Test entry.
 wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h8017_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
-// ACTIVE-HIGH -- 1 = On (CPU at 2x, see jtsala_gx400_cen),
+// ACTIVE-HIGH -- 1 = On (CPU at 1.5x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
 // word (32'h001742ff above and the preset Default words) already
 // means Off; no preset word changes needed. Bit 21 is not exposed
@@ -161,7 +161,7 @@ end
 jtsala_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
-	.cpu_fast            ( fast_cpu          ), // Fast On: CPU 2x
+	.cpu_fast            ( fast_cpu          ), // Fast On: CPU 1.5x
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
@@ -194,7 +194,7 @@ jtsala_gx400_cen u_cen(
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
 // mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
 // 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
-// setting (1=On, CPU 2x; not a game input, see fast_cpu above),
+// setting (1=On, CPU 1.5x; not a game input, see fast_cpu above),
 // dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
 // dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4); the last two
 // are consumed by jtsala_main's init substitution, not inputs.
