@@ -13,7 +13,7 @@ Grab the latest zip from the [Releases](https://github.com/syltendo/openfpga-gra
 ## Install
 
 1. Unzip at the root of your Pocket SD card.
-2. Build your ROMs from your own MAME set with the mra tool (the .mra files are in `Assets/gradius/common`): `nemesis.rom` — and `nemesisuk.rom` if you want the UK version.
+2. Build your ROMs from your own MAME set with the mra tool (the .mra files are in `Assets/gradius/syltendo.gradius`, next to the instance JSONs): `nemesis.rom` — and `nemesisuk.rom` if you want the UK version.
 3. Place the .rom files in `Assets/gradius/common`.
 
 No ROMs are included in this repo.
