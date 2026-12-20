@@ -13,26 +13,35 @@ Grab the latest zip from the [Releases](https://github.com/syltendo/openfpga-gra
 ## Install
 
 1. Unzip at the root of your Pocket SD card.
-2. Build your ROMs from your own MAME set with the mra tool (the .mra files are in `Assets/gradius/common`): `nemesis.rom` — and `nemesisuk.rom` if you want the UK version.
+2. Build your ROMs from your own MAME sets with the mra tool. The .mra files are in `Assets/gradius/syltendo.gradius`, next to the game entries (the Alternatives have theirs in its `_alternatives` folder): `nemesis.rom`, `nemesisuk.rom` for Nemesis (World), and `gradius.rom` for Gradius (Japan).
 3. Place the .rom files in `Assets/gradius/common`.
 
-No ROMs are included in this repo.
+No ROMs are included in this repo or in the release zip.
+
+## Versions
+
+- **Nemesis (ROM version)** in the main menu.
+- **Nemesis (World, ROM version)** and **Gradius (Japan, ROM version)** under Alternatives.
+
+The Japanese version runs on different hardware (a GX400 board with an addon board and a BIOS that loads the game into RAM), so expect a loading countdown of about 20 seconds when it starts, like on the original board. The core detects which board to emulate from the ROM you load — nothing to configure.
 
 ## Controls
 
 | Pocket button | Game |
 |---|---|
-| A | Fire |
-| B | Bomb |
-| Y | Power-up |
-| X | Fire + Bomb combo |
+| B | Shot |
+| A | Missile |
+| Y | Power-Up |
+| X | Shot+Missile combo |
 
 ## Core settings
 
-- **Turbo Fire + Bomb** — optional autofire (~12 Hz) for Fire, Bomb and the X combo. Off by default.
-- Coin A / Coin B, Lives, Cabinet, Bonus Life, Difficulty, Demo Sounds, Flip Screen, Upright Controls, Service Mode — the arcade DIP switches.
+- **Turbo Shot+Missile** — optional autofire (~12 Hz) for Shot, Missile and the X combo. Off by default.
+- **Fast Mode** — just under Difficulty. Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop.
+- Coin A / Coin B, Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.
 
-Changing a setting restarts the game, like flipping a DIP switch on the real board.
+Settings are per version, not global. The reload entry is called **Load Game**, and the Home screen is plain black. Changing a setting restarts the game, like flipping a DIP switch on the real board.
 
 ## Credits
 

@@ -61,6 +61,7 @@ With GX400_ADJUSTED_PLL:
 module jtnemsis_gx400_cen(
     input  clk,     // 48 MHz
     input  vsync60,
+    input  cpu_fast, // Gradius Pocket: 1 = CPU at 1.75x (Fast On)
 
     output cen_12,
     output cen_6,
@@ -98,9 +99,14 @@ always @(posedge clk) begin
 end
 
 // CPU clock enable: 9.000 MHz at 48 MHz input or 9.216 MHz at 49.152 MHz.
+// Gradius Pocket Fast setting: cpu_fast raises the numerator to
+// 42/128 = 16.128 MHz (1.75x). Video/audio enables are untouched, so
+// frame rate and music tempo stay stock; the CPU just finishes each
+// frame's logic sooner. DIP changes reset the core, so the numerator
+// never switches mid-frame in practice.
 jtframe_frac_cen u_cpucen(
     .clk   (clk),
-    .n     (10'd24),
+    .n     (cpu_fast ? 10'd42 : 10'd24),
     .m     (10'd128),
     .cen   (cpu_cen_bus),
     .cenb  ()

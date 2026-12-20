@@ -131,6 +131,7 @@ wire        main_sram_we   = sram_clr ? 1'b1          : snd_sram_we;
 jtnemsis_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
+	.cpu_fast           ( ~dipsw[23]        ), // Fast On
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
@@ -286,6 +287,7 @@ jtnemsis_main u_main(
 	.coin                ( coin[1:0]        ),
 	.cab_1p              ( cab_1p[1:0]      ),
 	.dipsw               ( dipsw[23:0]      ),
+	.start_loop          ( dipsw == 32'hffff_ffff ? 2'd0 : dipsw[25:24] ), // Start Loop, 0 = loop 1
 	.service             ( service          ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
