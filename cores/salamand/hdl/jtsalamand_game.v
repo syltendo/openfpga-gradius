@@ -187,17 +187,13 @@ jtsala_gx400_cen u_cen(
 // jtframe joystick bits: [0]=right, [1]=left, [2]=down, [3]=up,
 // [4]=Shot (Pocket B), [5]=Missile (Pocket A), [6]=Shot+Missile
 // (Pocket X, both buttons at once, as in the Gradius core),
-// [7]=Power-up (Pocket Y, Life Force (Japan) only), [8]=Turbo Shot+Missile
-// (Pocket R by default; pulses Shot and Missile together, about
-// 20 times a second; Power-up is never pulsed).
+// [7]=Power-up (Pocket Y, Life Force (Japan) only).
 // DIPSW3[4]
 // (dipsw[20]) selects the button layout: 1 = 2-button (Salamander:
 // Shot, Missile; Y unassigned), 0 = 3-button (Life Force (Japan):
 // Power-up on Y, Shot, Missile; X still fires both). The bit
 // defaults to 1, so Salamander plays correctly out of the box; the
-// Life Force (Japan) preset clears it. Turbo Shot+Missile is a dedicated
-// remappable button, not a Core Settings option, so it consumes no
-// menu slot on Life Force (Japan).
+// Life Force (Japan) preset clears it.
 // DIP word layout (byte per switch bank, as exposed in Core Settings):
 // dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
@@ -220,8 +216,7 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // coins, X is Shot+Missile and Y is Power-up (Life Force JP) or
 // unassigned. Coin and Start are also named remappable commands in
 // input.json (Coin id 4 on pad_btn_select, Start id 5 on
-// pad_btn_start; Turbo Shot+Missile keeps the next free id, 6, so existing
-// Coin/Start remaps keep their ids).
+// pad_btn_start).
 // Program coin logic (disassembly $2F40/$317E, 2026-12-17): with the
 // Coin Slot(s) DIP set to 1 ($801E6=1) the left (blue) credit display
 // is hidden and coin slot 1 feeds the right (pink) counter -- that is
@@ -235,20 +230,28 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // coin (Select) and start, so a solo pad 1 coins the right slot,
 // starts player 2 and flies Lord British; docked coop simply
 // exchanges ships. Service stays unswapped (cabinet switch).
-wire [8:0] joy_a = ship_swap ? joystick2 : joystick1;
-wire [8:0] joy_b = ship_swap ? joystick1 : joystick2;
+wire [7:0] joy_a = ship_swap ? joystick2 : joystick1;
+wire [7:0] joy_b = ship_swap ? joystick1 : joystick2;
 wire       coin_a  = ship_swap ? coin[1]   : coin[0];
 wire       coin_b  = ship_swap ? coin[0]   : coin[1];
 wire       start_a = ship_swap ? cab_1p[1] : cab_1p[0];
 wire       start_b = ship_swap ? cab_1p[0] : cab_1p[1];
 assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, ~service,
                ~coin_b, ~coin_a };
-// Turbo Shot+Missile: one Shot+Missile pulse every three video frames while the
-// dedicated button is held (60.606 / 3 = 20.2 Hz). The generators
-// sit after the Player 1 is pad swap, so each logical player gets
-// the turbo button of the pad driving that ship, solo or coop.
-// Their output is ORed into Shot and Missile below; the Life
-// Force (Japan) Power-up button is never pulsed.
+// Turbo Shot+Missile (Core Settings, dipsw[28] active-low:
+// 1=Off, 0=On): while On, a held Shot and/or Missile is pulsed
+// one video frame in three (60.606 / 3 = 20.2 Hz) instead of
+// being held steady. Shot alone pulses Shot only, Missile alone
+// pulses Missile only, X (both) pulses both; the Life Force
+// (Japan) Power-up button is never pulsed. The generators sit
+// after the Player 1 is pad swap, so each logical player's own
+// pad is pulsed, solo or coop.
+wire turbo_en = ~dipsw_eff[28];
+wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
+wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
+wire raw_missile_a = ~joy_a[5] | ~joy_a[6];
+wire raw_missile_b = ~joy_b[5] | ~joy_b[6];
+
 reg  vblank_z;
 wire frame_tick = vblank & ~vblank_z;
 always @(posedge clk) vblank_z <= rst_int ? 1'b0 : vblank;
@@ -258,20 +261,20 @@ jtsala_turbo u_turbo_a(
     .clk        ( clk          ),
     .rst        ( rst_int      ),
     .frame_tick ( frame_tick   ),
-    .held       ( ~joy_a[8]    ),
+    .held       ( turbo_en & (raw_shot_a | raw_missile_a) ),
     .active     ( turbo_a )
 );
 jtsala_turbo u_turbo_b(
     .clk        ( clk          ),
     .rst        ( rst_int      ),
     .frame_tick ( frame_tick   ),
-    .held       ( ~joy_b[8]    ),
+    .held       ( turbo_en & (raw_shot_b | raw_missile_b) ),
     .active     ( turbo_b )
 );
-wire shot_a = ~joy_a[4] | ~joy_a[6] | turbo_a;
-wire shot_b = ~joy_b[4] | ~joy_b[6] | turbo_b;
-wire missile_a = ~joy_a[5] | ~joy_a[6] | turbo_a;
-wire missile_b = ~joy_b[5] | ~joy_b[6] | turbo_b;
+wire shot_a    = turbo_en ? raw_shot_a    & turbo_a : raw_shot_a;
+wire shot_b    = turbo_en ? raw_shot_b    & turbo_b : raw_shot_b;
+wire missile_a = turbo_en ? raw_missile_a & turbo_a : raw_missile_a;
+wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
 
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.

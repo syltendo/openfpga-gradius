@@ -14,12 +14,10 @@ main=[ "salamand" ]
 # Pocket layout (Syl, 2026-12-17): Shot on B, Missile on A,
 # Shot+Missile on X (both at once, as in the Gradius core), Power-up
 # on Y (Life Force (Japan) only; unassigned in the Salamander
-# versions, whose input presets omit it), Turbo Shot+Missile on R (pulses
-# Shot and Missile together, about 20 times a second;
-# Power-up is never pulsed). Coin is on Select only and Start on Start, as
+# versions, whose input presets omit it). Coin is on Select only and Start on Start, as
 # named remappable commands in input.json -- no face button coins.
 names=[
-    { names="Shot,Missile,Shot+Missile,Power-up,Turbo Shot+Missile", map="BAXYR" },
+    { names="Shot,Missile,Shot+Missile,Power-up", map="BAXY" },
 ]
 
 [ROM]
