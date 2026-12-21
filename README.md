@@ -6,6 +6,15 @@ Ports of Gradius II and III already exist on the Pocket, but the original was mi
 
 **Status: beta.** It runs on my Pocket. It has not been tested over a full playthrough, so I can't guarantee everything works perfectly. Feedback is welcome.
 
+## What I added
+
+Beyond the original board, I added a few comfort options I personally missed:
+
+- **Shot+Missile combo** on X, so one button fires both, like on Salamander. B is Shot, A is Missile, Y is Power-Up.
+- **Turbo Shot+Missile** — optional autofire (about 12 shots a second) for Shot, Missile and the X combo. Off by default; Power-Up is never pulsed.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core.
+- **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
+
 ## Download
 
 Grab the latest zip from the [Releases](https://github.com/syltendo/openfpga-gradius/releases) page — or find the core in the openFPGA Library and your updater (pupdate, Pocket Sync) under the name "Gradius".
