@@ -38,7 +38,7 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 
 - **Turbo Shot+Missile** — optional autofire (~12 Hz) for Shot, Missile and the X combo. Off by default.
 - **Fast Mode** — just under Difficulty. Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
-- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Neither is saved: both reset to 1 every time the core is launched.
 - Coin A / Coin B, Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.
 
 Settings are per version, not global. The reload entry is called **Load Game**, and the Home screen is plain black. Changing a setting restarts the game, like flipping a DIP switch on the real board.
