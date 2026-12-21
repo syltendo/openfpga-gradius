@@ -2,6 +2,7 @@ salamand:
   - get:
       - jtsalamand_game.v
       - jtsala_turbo.v
+      - jtsala_power_guard.v
       - jtsala_video_bram_if.v
       - jtsala_palram_if.v
       - jtsala_main.yaml

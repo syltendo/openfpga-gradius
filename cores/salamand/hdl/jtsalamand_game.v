@@ -254,11 +254,13 @@ assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, 
 // drives bit4 from X in the 3-button layout, so the Power-up
 // line itself must have been asserting alongside the combo
 // (shared physical button via PocketOS remap, or ghosting).
-// Guard: while Turbo is On and the combo button is held, the
-// Power-up line is suppressed, so firing with X can never
-// spend the meter. Power-up alone, and Turbo Off, are
-// unchanged; a Power-up button still held when X is released
-// activates then.
+// Guard (jtsala_power_guard, one per logical player, after the
+// pad swap): the Power-up rising edge is qualified. Y pressed
+// before X, or after X has been held two frames, activates at
+// once -- so a voluntary Y works without releasing X. Y
+// asserting together with X is the parasitic signature and is
+// blocked until Y is released and re-pressed. Turbo Off passes
+// Power-up through unchanged.
 wire turbo_en = ~dipsw_eff[28];
 wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
 wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
@@ -288,8 +290,25 @@ wire shot_a    = turbo_en ? raw_shot_a    & turbo_a : raw_shot_a;
 wire shot_b    = turbo_en ? raw_shot_b    & turbo_b : raw_shot_b;
 wire missile_a = turbo_en ? raw_missile_a & turbo_a : raw_missile_a;
 wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
-wire power_a   = ~joy_a[7] & ~(turbo_en & ~joy_a[6]);
-wire power_b   = ~joy_b[7] & ~(turbo_en & ~joy_b[6]);
+wire power_a, power_b;
+jtsala_power_guard u_power_a(
+    .clk        ( clk        ),
+    .rst        ( rst_int    ),
+    .frame_tick ( frame_tick ),
+    .turbo_en   ( turbo_en   ),
+    .combo      ( ~joy_a[6]  ),
+    .power_in   ( ~joy_a[7]  ),
+    .power_out  ( power_a    )
+);
+jtsala_power_guard u_power_b(
+    .clk        ( clk        ),
+    .rst        ( rst_int    ),
+    .frame_tick ( frame_tick ),
+    .turbo_en   ( turbo_en   ),
+    .combo      ( ~joy_b[6]  ),
+    .power_in   ( ~joy_b[7]  ),
+    .power_out  ( power_b    )
+);
 
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
