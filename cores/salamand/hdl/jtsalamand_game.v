@@ -187,13 +187,16 @@ jtsala_gx400_cen u_cen(
 // jtframe joystick bits: [0]=right, [1]=left, [2]=down, [3]=up,
 // [4]=Shot (Pocket B), [5]=Missile (Pocket A), [6]=Shot+Missile
 // (Pocket X, both buttons at once, as in the Gradius core),
-// [7]=Power-up (Pocket Y, Life Force (Japan) only). DIPSW3[4]
+// [7]=Power-up (Pocket Y, Life Force (Japan) only), [8]=Turbo Shot
+// (Pocket R by default; pulses Shot only, about 20 times a second).
+// DIPSW3[4]
 // (dipsw[20]) selects the button layout: 1 = 2-button (Salamander:
 // Shot, Missile; Y unassigned), 0 = 3-button (Life Force (Japan):
 // Power-up on Y, Shot, Missile; X still fires both). The bit
 // defaults to 1, so Salamander plays correctly out of the box; the
-// Life Force (Japan) preset clears it. No Turbo option: the base
-// fire rate is already fast.
+// Life Force (Japan) preset clears it. Turbo Shot is a dedicated
+// remappable button, not a Core Settings option, so it consumes no
+// menu slot on Life Force (Japan).
 // DIP word layout (byte per switch bank, as exposed in Core Settings):
 // dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
 // screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
@@ -216,7 +219,8 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // coins, X is Shot+Missile and Y is Power-up (Life Force JP) or
 // unassigned. Coin and Start are also named remappable commands in
 // input.json (Coin id 4 on pad_btn_select, Start id 5 on
-// pad_btn_start).
+// pad_btn_start; Turbo Shot keeps the next free id, 6, so existing
+// Coin/Start remaps keep their ids).
 // Program coin logic (disassembly $2F40/$317E, 2026-12-17): with the
 // Coin Slot(s) DIP set to 1 ($801E6=1) the left (blue) credit display
 // is hidden and coin slot 1 feeds the right (pink) counter -- that is
@@ -230,26 +234,54 @@ wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life For
 // coin (Select) and start, so a solo pad 1 coins the right slot,
 // starts player 2 and flies Lord British; docked coop simply
 // exchanges ships. Service stays unswapped (cabinet switch).
-wire [7:0] joy_a = ship_swap ? joystick2 : joystick1;
-wire [7:0] joy_b = ship_swap ? joystick1 : joystick2;
+wire [8:0] joy_a = ship_swap ? joystick2 : joystick1;
+wire [8:0] joy_b = ship_swap ? joystick1 : joystick2;
 wire       coin_a  = ship_swap ? coin[1]   : coin[0];
 wire       coin_b  = ship_swap ? coin[0]   : coin[1];
 wire       start_a = ship_swap ? cab_1p[1] : cab_1p[0];
 wire       start_b = ship_swap ? cab_1p[0] : cab_1p[1];
 assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, ~service,
                ~coin_b, ~coin_a };
+// Turbo Shot: one Shot pulse every three video frames while the
+// dedicated button is held (60.606 / 3 = 20.2 Hz). The generators
+// sit after the Player 1 is pad swap, so each logical player gets
+// the turbo button of the pad driving that ship, solo or coop.
+// Their output is ORed into Shot only below: Missile and the Life
+// Force (Japan) Power-up button are never pulsed.
+reg  vblank_z;
+wire frame_tick = vblank & ~vblank_z;
+always @(posedge clk) vblank_z <= rst_int ? 1'b0 : vblank;
+
+wire turbo_shot_a, turbo_shot_b;
+jtsala_turbo_shot u_turbo_shot_a(
+    .clk        ( clk          ),
+    .rst        ( rst_int      ),
+    .frame_tick ( frame_tick   ),
+    .held       ( ~joy_a[8]    ),
+    .active     ( turbo_shot_a )
+);
+jtsala_turbo_shot u_turbo_shot_b(
+    .clk        ( clk          ),
+    .rst        ( rst_int      ),
+    .frame_tick ( frame_tick   ),
+    .held       ( ~joy_b[8]    ),
+    .active     ( turbo_shot_b )
+);
+wire shot_a = ~joy_a[4] | ~joy_a[6] | turbo_shot_a;
+wire shot_b = ~joy_b[4] | ~joy_b[6] | turbo_shot_b;
+
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
 // Pocket X (joystick[6]) asserts Shot and Missile together in both.
 assign in1 = { dipsw_eff[19],
                btn3 ? (~joy_a[5] | ~joy_a[6]) : 1'b0,
-               btn3 ? (~joy_a[4] | ~joy_a[6]) : (~joy_a[5] | ~joy_a[6]),
-               btn3 ? ~joy_a[7] : (~joy_a[4] | ~joy_a[6]),
+               btn3 ? shot_a : (~joy_a[5] | ~joy_a[6]),
+               btn3 ? ~joy_a[7] : shot_a,
                ~joy_a[2], ~joy_a[3], ~joy_a[0], ~joy_a[1] };
 assign in2 = { 1'b0,
                btn3 ? (~joy_b[5] | ~joy_b[6]) : 1'b0,
-               btn3 ? (~joy_b[4] | ~joy_b[6]) : (~joy_b[5] | ~joy_b[6]),
-               btn3 ? ~joy_b[7] : (~joy_b[4] | ~joy_b[6]),
+               btn3 ? shot_b : (~joy_b[5] | ~joy_b[6]),
+               btn3 ? ~joy_b[7] : shot_b,
                ~joy_b[2], ~joy_b[3], ~joy_b[0], ~joy_b[1] };
 
 // ---------------------------------------------------------------------------
