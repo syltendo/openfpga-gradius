@@ -10,8 +10,8 @@ Ports of Gradius II and III already exist on the Pocket, but the original was mi
 
 Beyond the original board, I added a few comfort options I personally missed:
 
-- **Shot+Missile combo** on X, so one button fires both, like on Salamander. B is Shot, A is Missile, Y is Power-Up.
-- **Turbo Shot+Missile** — optional autofire (about 12 shots a second) for Shot, Missile and the X combo. Off by default; Power-Up is never pulsed.
+- **Shot+Missile combo** on X, so one button fires both. B is Shot, A is Missile, Y is Power-Up.
+- **Turbo Shot+Missile** — optional autofire (about 12 shots a second) for Shot, Missile and the X combo. Off by default.
 - **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core.
 - **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
 
