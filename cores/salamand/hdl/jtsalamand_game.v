@@ -83,7 +83,7 @@ assign st_dout = status_data;
 // Diagnostic forcing removed 2026-12-17: the fault was downstream in
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
-wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h0817_42ff : dipsw;
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h1817_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
 // ACTIVE-HIGH -- 1 = On (CPU at 1.75x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
@@ -99,7 +99,7 @@ wire        fast_cpu = dipsw_eff[21];
 // means stock. The substitution itself lives in jtsala_main
 // (armed by a new game start, applied to the init clears of the
 // stage/loop bytes); neither field is exposed to the game as an
-// input. Bits [31:27] remain unused.
+// input.
 wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
 wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // Player 1 is (interact id 24, dipsw[27]), ACTIVE-LOW: 1 = Vic
@@ -110,9 +110,10 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // Active-low so an uncovered bit -- PocketOS composes the DIP
 // word from all-ones -- can never swap by accident; the
 // pre-write default word above carries bit 27 = 1 for the same
-// reason. Bits [31:28] remain unused.
+// reason, and bit 28 = 1 so Turbo (below) is Off pre-write.
+// Bits [31:29] remain unused.
 wire        ship_swap   = ~dipsw_eff[27];
-reg  [31:0] dipsw_prev = 32'h0817_42ff;
+reg  [31:0] dipsw_prev = 32'h1817_42ff;
 // Start Stage/Loop bits are excluded from dip_changed: the
 // selection is only read at the next game start, so it must not
 // add a warm-reset stretch of its own. Note the Pocket shell
@@ -240,12 +241,24 @@ assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, 
                ~coin_b, ~coin_a };
 // Turbo Shot+Missile (Core Settings, dipsw[28] active-low:
 // 1=Off, 0=On): while On, a held Shot and/or Missile is pulsed
-// one video frame in three (60.606 / 3 = 20.2 Hz) instead of
+// one video frame in five (60.606 / 5 = 12.12 Hz) instead of
 // being held steady. Shot alone pulses Shot only, Missile alone
 // pulses Missile only, X (both) pulses both; the Life Force
 // (Japan) Power-up button is never pulsed. The generators sit
 // after the Player 1 is pad swap, so each logical player's own
 // pad is pulsed, solo or coop.
+//
+// Syl hardware report 2026-12-21: Turbo On + X also activated
+// the Life Force (Japan) power-up. The program only spends the
+// meter on an IN1 bit4 rising edge, and static wiring never
+// drives bit4 from X in the 3-button layout, so the Power-up
+// line itself must have been asserting alongside the combo
+// (shared physical button via PocketOS remap, or ghosting).
+// Guard: while Turbo is On and the combo button is held, the
+// Power-up line is suppressed, so firing with X can never
+// spend the meter. Power-up alone, and Turbo Off, are
+// unchanged; a Power-up button still held when X is released
+// activates then.
 wire turbo_en = ~dipsw_eff[28];
 wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
 wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
@@ -275,6 +288,8 @@ wire shot_a    = turbo_en ? raw_shot_a    & turbo_a : raw_shot_a;
 wire shot_b    = turbo_en ? raw_shot_b    & turbo_b : raw_shot_b;
 wire missile_a = turbo_en ? raw_missile_a & turbo_a : raw_missile_a;
 wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
+wire power_a   = ~joy_a[7] & ~(turbo_en & ~joy_a[6]);
+wire power_b   = ~joy_b[7] & ~(turbo_en & ~joy_b[6]);
 
 // IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
 // 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
@@ -282,12 +297,12 @@ wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
 assign in1 = { dipsw_eff[19],
                btn3 ? missile_a : 1'b0,
                btn3 ? shot_a : missile_a,
-               btn3 ? ~joy_a[7] : shot_a,
+               btn3 ? power_a : shot_a,
                ~joy_a[2], ~joy_a[3], ~joy_a[0], ~joy_a[1] };
 assign in2 = { 1'b0,
                btn3 ? missile_b : 1'b0,
                btn3 ? shot_b : missile_b,
-               btn3 ? ~joy_b[7] : shot_b,
+               btn3 ? power_b : shot_b,
                ~joy_b[2], ~joy_b[3], ~joy_b[0], ~joy_b[1] };
 
 // ---------------------------------------------------------------------------
