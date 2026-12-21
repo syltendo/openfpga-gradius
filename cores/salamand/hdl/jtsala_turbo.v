@@ -1,15 +1,16 @@
 /*
 
-Turbo Shot for the Salamander Pocket core.
+Turbo Shot+Missile for the Salamander Pocket core.
 
-While the dedicated Turbo Shot button is held, assert Shot for one
+While the dedicated Turbo Shot+Missile button is held, assert its output for one
 video frame out of every three. At the board's 60.606 Hz frame rate
 that is a 20.2 Hz pulse train. The first frame tick after the button
 is pressed is active, so a press is not delayed by a free-running
 divider phase. Releasing the button stops the output immediately.
 
-This module deliberately knows nothing about Missile or Power-up:
-the caller ORs its output into Shot only.
+This module deliberately knows nothing about the individual
+buttons: the caller ORs its output into Shot and Missile only,
+never Power-up.
 
 This file license is GNU GPLv3.
 You can read the whole license file at http://www.gnu.org/licenses/
@@ -18,7 +19,7 @@ You can read the whole license file at http://www.gnu.org/licenses/
 
 `default_nettype none
 
-module jtsala_turbo_shot(
+module jtsala_turbo(
     input  wire clk,
     input  wire rst,
     input  wire frame_tick,
