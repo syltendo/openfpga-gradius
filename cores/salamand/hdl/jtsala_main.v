@@ -91,6 +91,7 @@ module jtsala_main
     input  [23:0] dipsw,        // [7:0]=DIPSW1 (SW1), [15:8]=DIPSW2 (SW2)
     input  [ 2:0] start_stage,  // Start Stage select: 0 = stage 1 .. 5 = stage 6
     input  [ 1:0] start_loop,   // Start Loop select:  0 = loop 1 .. 3 = loop 4
+    input         small_hitbox, // Small Hitbox: 1 = ship half-size 2/2 (stock 4/5)
     input         dip_pause,
 
     input  [ 7:0] debug_bus,
@@ -385,18 +386,22 @@ wire loop_wr    = workram_wr & ~uds_n & lds_n &
 reg stage_armed;
 reg stage_done;
 reg loop_sub_hold;
+reg hitbox_armed;
 always @(posedge clk) begin
     if( rst ) begin
         stage_armed   <= 1'b0;
         stage_done    <= 1'b0;
         loop_sub_hold <= 1'b0;
+        hitbox_armed  <= 1'b0;
     end else begin
         if( arm_wr ) begin
             stage_armed <= 1'b1;
             stage_done  <= 1'b0;
+            hitbox_armed <= 1'b1;
         end else if( disarm_wr ) begin
             stage_armed <= 1'b0;
             stage_done  <= 1'b0;
+            hitbox_armed <= 1'b0;
         end else if( stage_armed & stage_done & loop_wr ) begin
             stage_armed <= 1'b0;
         end
@@ -421,7 +426,21 @@ end
 wire [2:0] start_stage_clamped = start_stage > 3'd5 ? 3'd0 : start_stage;
 wire stage_sub = stage_armed & stage_wr;
 wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
-wire [15:0] ram_din = loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
+// Small Hitbox (interact id 26, dipsw[29] active-low in shell):
+// at ship spawn the program writes half-size word $0405 to
+// $80516 (P1) / $80546 (P2), same in all five versions
+// (sim-verified 2026-12-22). Substitute $0202 while a game is
+// running (hitbox_armed, set by the same $80047=1 new-game
+// write that arms Start Stage, cleared at game over), so the
+// attract/demo ship keeps stock size. Takes effect at next
+// spawn/respawn; capsule pickup shrinks very slightly (same
+// collision engine), terrain/Options/Force Field untouched.
+wire ship_size_wr = workram_wr & ~uds_n & ~lds_n &
+                    cpu_dout == 16'h0405 &
+                    (cpu_addr == 23'h4028b | cpu_addr == 23'h402a3);
+wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
+wire [15:0] ram_din = hitbox_sub ? 16'h0202 :
+                      loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
                       stage_sub ? { 5'b0, start_stage_clamped, cpu_dout[7:0] } :
                                   cpu_dout;
 
