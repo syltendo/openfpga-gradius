@@ -56,6 +56,24 @@ always @(posedge clk) begin
         board_cfg <= prog_data;
 end
 
+// Bomberman (Japan) shares board cfg 0x90 with Dynablaster /
+// Atomic Punk but keeps its world/credits/lives variables at
+// different RAM addresses (see m90.sv Start World), and the
+// instance/ROM format carries no other per-set flag. Tell it
+// apart by the first CPU ROM byte in the download stream
+// (bank 0, word address 0, low byte first): the interrupt
+// vector entry is 0xcc in Dynablaster/Atomic Punk, 0xd2 in
+// Bomberman (Japan), 0x69 in the Bomber Man World sets. The
+// following byte (0x08/0x06/0x0d) matches none of these, so
+// latching on any of the three values is unambiguous.
+reg japan_layout = 1'b0;
+always @(posedge clk) begin
+    if (prog_we && prog_ba == 2'd0 && prog_addr == 0 &&
+        (prog_data == 8'hcc || prog_data == 8'hd2 ||
+         prog_data == 8'h69))
+        japan_layout <= (prog_data == 8'hd2);
+end
+
 assign red   = m90_r;
 assign green = m90_g;
 assign blue  = m90_b;
@@ -149,9 +167,11 @@ jtm90_smp_reader u_smp_reader (
 // 16+ are free. Both settings are active-low, so an all-ones
 // DIP word -- PocketOS composes the word from all-ones and only
 // preset variables clear bits -- means stock behaviour:
-//   dipsw[18:16] Start World: ~value 0..5 = Japan, Africa,
-//     South America, North Pole, Eurasia, North America
-//     (111 = Japan; substitution in m90.sv, World sets only).
+//   dipsw[18:16] Start World: ~value 0..5 = first..sixth world
+//     (111 = first; substitution in m90.sv, all sets: Japan,
+//     Africa, South America, North Pole, Eurasia, North
+//     America in the World sets, World 1..World 6 in the first
+//     game, which names no worlds).
 //   dipsw[20:19] Player 1 is: ~value 0..3 = player slot 1..4,
 //     whose colours in both games are White, Red, Blue, Yellow
 //     (there is no Black slot). Pad 1 coin/start/joystick drive
@@ -217,6 +237,7 @@ m90 u_m90 (
     // the CPU reads the DSW value and NL=0 (normal) at flip-off.
     .dip_sw         ( ~dipsw[23:0]  ),
     .start_world    ( start_world   ),
+    .japan_layout   ( japan_layout  ),
     .pause_rq       ( 1'b0          ),
     .cpu_paused     (               ),
     .cpu_turbo      ( 1'b0          ),

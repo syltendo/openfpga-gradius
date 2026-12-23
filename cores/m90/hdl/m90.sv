@@ -55,6 +55,7 @@ module m90 (
     input [23:0] dip_sw,
 
     input [2:0] start_world,
+    input japan_layout,
 
     input pause_rq,
     output cpu_paused,
@@ -206,25 +207,53 @@ wire ce_cpu = ~paused & cpu_rom_ready & (ce_16m | cpu_turbo | |deferred_ce);
 
 
 // --- Pocket addition (fork-only): Start World ---
-// Bomber Man World sets only (board_cfg.rom_2mbit=0): the game
-// keeps world (0-5) at work RAM A0B2A and stage-in-world at
-// A0B2B (player copies A0BBE/A0BBF, area table offset A0B32 =
-// 2*(world*16+stage)). A new Normal game writes world=0 twice:
-// game init, then area init before the WORLD MAP / AREA display.
-// Substituting the selected world for both zero writes starts
-// the game in that world with its own map, tileset and
-// progression. Dynablaster sets (rom_2mbit=1) never substitute:
-// their A0B2A is a stage-display byte, not a world index.
+// All three games keep world (0-5) and stage-in-world (0-5) as
+// separate work-RAM bytes, but at different addresses per game
+// (found by disassembly of the three ROMs, sim-validated):
+//   Bomber Man World sets (board_cfg.rom_2mbit=0):
+//     world A0B2A, stage A0B2B (player copies A0BBE/A0BBF, area
+//     table offset A0B32 = 2*(world*16+stage)). A new Normal
+//     game writes world=0 twice: game init, then area init
+//     before the WORLD MAP / AREA display.
+//   Dynablaster / Atomic Punk (rom_2mbit=1, japan_layout=0):
+//     world A0B1F, stage A0B20, plus two saved world copies
+//     A0B21/A0B23 (one per cabinet side) that the game restores
+//     world from before each stage. New-game init writes all
+//     three zero in a row; substituting all three starts the
+//     game in the selected world in either cabinet mode, and a
+//     continue restores the saved (selected) world, which is
+//     the stock-equivalent progression. Their A0B2A is a
+//     stage-display byte, not a world index.
+//   Bomberman (Japan) (rom_2mbit=1, japan_layout=1, told apart
+//     from Dynablaster by a ROM fingerprint in jtm90_game.v --
+//     both sets share board cfg 0x90):
+//     world A0B12, stage A0B13, no saved copy; new-game init
+//     writes world=0 once (Battle init writes world=6, never
+//     substituted), and a continue writes no world byte.
+// Substituting the selected world for the zero write(s) starts
+// the game in that world with its own tileset and progression.
+// Neither first game names its worlds (the debug menu says
+// SELECT ROUND / ROUND NO 1-6, the stage intro STAGE x-y), so
+// the presets label them World 1..World 6.
 //
-// Arming: a credit is consumed when any per-slot credits byte
-// A0055-A0058 (Separate Coins) takes a BCD decrement by one
-// (start/join/continue; Free Play keeps 0x99 in each and
-// decrements to 0x98). Attract init writes world=0 with no
-// credit consumed, so attract stays stock; a continue consumes
-// a credit but writes no world byte, and the lives init write
-// that follows disarms, so continue is stock. Decrements are
-// ignored until the first attract-init world=0 write, so boot
-// RAM-test pattern clears cannot arm substitution for the demo.
+// Arming: a credit is consumed when a credits byte takes a BCD
+// decrement by one (start/join/continue; Free Play keeps 0x99
+// and decrements to 0x98). Credits bytes: A0055-A0058 (World
+// sets), A0051-A0054 (Dynablaster/Atomic Punk), A0045 single
+// shared byte (Japan). Attract stays stock: World attract init
+// writes world=0 with no credit consumed, and the first games'
+// demos write world=1/2/3 (Japan 1/6/2), never zero. A continue
+// or mid-game join consumes a credit but the lives init write
+// that follows (lives bytes A0BB3+0x10n World, A0BBB+0x10n
+// Dynablaster, A0BAA+0x10n Japan) disarms before any world
+// write, so continue/join are stock. For the World sets,
+// decrements are ignored until the first attract-init world=0
+// write, so boot RAM-test pattern clears cannot arm
+// substitution for the demo; the first games need no such gate
+// (their demos never write world/saved zero, so even a boot-time
+// false arm can only affect the first new game, as intended --
+// and gating would break a quick coin+start during the title
+// screen, before the first demo writes its world).
 wire        feat_ram_wr = cpu_ram_memrq & MWR & (cpu_mem_addr[19:16] == 4'hA);
 wire        feat_wr_lo  = feat_ram_wr & ~cpu_mem_addr[0];
 wire        feat_wr_hi  = feat_ram_wr & ~cpu_n_ube;
@@ -242,15 +271,32 @@ initial begin
 end
 
 wire world_game = ~board_cfg.rom_2mbit;
-// Per-slot credits bytes A0055-A0058: word 0054 high, word 0056
-// low/high, word 0058 low.
-wire        credits_wr = (feat_wr_hi & (feat_addr == 16'h0054)) |
-                         (feat_wr_lo & (feat_addr == 16'h0056)) |
-                         (feat_wr_hi & (feat_addr == 16'h0056)) |
-                         (feat_wr_lo & (feat_addr == 16'h0058));
-wire [ 1:0] credits_idx = (feat_addr == 16'h0054) ? 2'd0 :
-                          (feat_addr == 16'h0058) ? 2'd3 :
-                          feat_wr_hi ? 2'd2 : 2'd1;
+wire dyn_game   =  board_cfg.rom_2mbit & ~japan_layout;
+wire jpn_game   =  board_cfg.rom_2mbit &  japan_layout;
+// Credits bytes, per layout (feat_addr is the even word address;
+// an odd byte is the high lane of the word below it):
+//   World: A0055-A0058 = word 0054 hi, 0056 lo/hi, 0058 lo
+//   Dyn:   A0051-A0054 = word 0050 hi, 0052 lo/hi, 0054 lo
+//   Japan: A0045       = word 0044 hi (single shared byte)
+wire        credits_wr_w = (feat_wr_hi & (feat_addr == 16'h0054)) |
+                           (feat_wr_lo & (feat_addr == 16'h0056)) |
+                           (feat_wr_hi & (feat_addr == 16'h0056)) |
+                           (feat_wr_lo & (feat_addr == 16'h0058));
+wire        credits_wr_d = (feat_wr_hi & (feat_addr == 16'h0050)) |
+                           (feat_wr_lo & (feat_addr == 16'h0052)) |
+                           (feat_wr_hi & (feat_addr == 16'h0052)) |
+                           (feat_wr_lo & (feat_addr == 16'h0054));
+wire        credits_wr_j =  feat_wr_hi & (feat_addr == 16'h0044);
+wire        credits_wr   = world_game ? credits_wr_w :
+                           dyn_game   ? credits_wr_d : credits_wr_j;
+wire [ 1:0] credits_idx_w = (feat_addr == 16'h0054) ? 2'd0 :
+                            (feat_addr == 16'h0058) ? 2'd3 :
+                            feat_wr_hi ? 2'd2 : 2'd1;
+wire [ 1:0] credits_idx_d = (feat_addr == 16'h0050) ? 2'd0 :
+                            (feat_addr == 16'h0054) ? 2'd3 :
+                            feat_wr_hi ? 2'd2 : 2'd1;
+wire [ 1:0] credits_idx = world_game ? credits_idx_w :
+                          dyn_game   ? credits_idx_d : 2'd0;
 wire [ 7:0] credits_val = feat_wr_hi ? feat_hi : feat_lo;
 wire [ 7:0] credits_old = credits_shadow[credits_idx];
 // A consumed credit is a BCD decrement by one (01->00, 10->09,
@@ -261,16 +307,40 @@ wire        credits_consumed = (credits_old != 8'd0) &
     (credits_old[3:0] <= 4'd9) & (credits_old[7:4] <= 4'd9) &
     (credits_val == (credits_old[3:0] == 4'd0 ?
                      credits_old - 8'd7 : credits_old - 8'd1));
-wire world_wr   = feat_wr_lo & (feat_addr == 16'h0B2A) & (feat_lo == 8'd0);
-wire lives_wr   = feat_wr_hi & (feat_hi != 8'd0) &
+// World=0 init writes, per layout. Dynablaster's world A0B1F
+// and saved copies A0B21/A0B23 are odd bytes (high lanes of
+// words 0B1E/0B20/0B22); the stage byte A0B20 is the low lane
+// of word 0B20 and never matches. Japan's world A0B12 and the
+// World sets' A0B2A are even bytes (low lanes).
+wire world_wr_w = feat_wr_lo & (feat_addr == 16'h0B2A) & (feat_lo == 8'd0);
+wire world_wr_d = feat_wr_hi & (feat_hi == 8'd0) &
+                  ((feat_addr == 16'h0B1E) | (feat_addr == 16'h0B20) |
+                   (feat_addr == 16'h0B22));
+wire world_wr_j = feat_wr_lo & (feat_addr == 16'h0B12) & (feat_lo == 8'd0);
+// Lives init writes (nonzero), per layout: World A0BB3+0x10n
+// (high lanes of 0BB2+0x10n), Dynablaster A0BBB+0x10n (high
+// lanes of 0BBA+0x10n), Japan A0BAA+0x10n (low lanes). Gating
+// by layout matters: e.g. Dynablaster's A0BBA is its lives-DIP
+// value byte, written nonzero as a low lane.
+wire lives_wr_w = feat_wr_hi & (feat_hi != 8'd0) &
                   ((feat_addr == 16'h0BB2) | (feat_addr == 16'h0BC2) |
                    (feat_addr == 16'h0BD2) | (feat_addr == 16'h0BE2));
+wire lives_wr_d = feat_wr_hi & (feat_hi != 8'd0) &
+                  ((feat_addr == 16'h0BBA) | (feat_addr == 16'h0BCA) |
+                   (feat_addr == 16'h0BDA) | (feat_addr == 16'h0BEA));
+wire lives_wr_j = feat_wr_lo & (feat_lo != 8'd0) &
+                  ((feat_addr == 16'h0BAA) | (feat_addr == 16'h0BBA) |
+                   (feat_addr == 16'h0BCA) | (feat_addr == 16'h0BDA));
+wire lives_wr   = world_game ? lives_wr_w :
+                  dyn_game   ? lives_wr_d : lives_wr_j;
 
-wire world_sub = world_game & world_armed & world_wr &
-                 (start_world != 3'd0) & (start_world <= 3'd5);
+wire world_sel  = (start_world != 3'd0) & (start_world <= 3'd5);
+wire world_sub_lo = world_armed & world_sel &
+                    ((world_game & world_wr_w) | (jpn_game & world_wr_j));
+wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 wire [15:0] ram_din = {
-    cpu_mem_out[15:8],
-    world_sub ? {5'd0, start_world} : cpu_mem_out[7:0]
+    world_sub_hi ? {5'd0, start_world} : cpu_mem_out[15:8],
+    world_sub_lo ? {5'd0, start_world} : cpu_mem_out[7:0]
 };
 
 always @(posedge clk_sys) begin
@@ -280,10 +350,10 @@ always @(posedge clk_sys) begin
         for (fi=0; fi<4; fi=fi+1)
             credits_shadow[fi] <= 8'd0;
     end else begin
-        if (world_wr & ~world_armed)
+        if (world_wr_w & ~world_armed)
             boot_done <= 1'b1;
         if (credits_wr) begin
-            if (boot_done & credits_consumed)
+            if ((boot_done | ~world_game) & credits_consumed)
                 world_armed <= 1'b1;
             credits_shadow[credits_idx] <= credits_val;
         end
