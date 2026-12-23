@@ -54,6 +54,8 @@ module m90 (
 
     input [23:0] dip_sw,
 
+    input [2:0] start_world,
+
     input pause_rq,
     output cpu_paused,
 
@@ -202,6 +204,94 @@ end
 
 wire ce_cpu = ~paused & cpu_rom_ready & (ce_16m | cpu_turbo | |deferred_ce);
 
+
+// --- Pocket addition (fork-only): Start World ---
+// Bomber Man World sets only (board_cfg.rom_2mbit=0): the game
+// keeps world (0-5) at work RAM A0B2A and stage-in-world at
+// A0B2B (player copies A0BBE/A0BBF, area table offset A0B32 =
+// 2*(world*16+stage)). A new Normal game writes world=0 twice:
+// game init, then area init before the WORLD MAP / AREA display.
+// Substituting the selected world for both zero writes starts
+// the game in that world with its own map, tileset and
+// progression. Dynablaster sets (rom_2mbit=1) never substitute:
+// their A0B2A is a stage-display byte, not a world index.
+//
+// Arming: a credit is consumed when any per-slot credits byte
+// A0055-A0058 (Separate Coins) takes a BCD decrement by one
+// (start/join/continue; Free Play keeps 0x99 in each and
+// decrements to 0x98). Attract init writes world=0 with no
+// credit consumed, so attract stays stock; a continue consumes
+// a credit but writes no world byte, and the lives init write
+// that follows disarms, so continue is stock. Decrements are
+// ignored until the first attract-init world=0 write, so boot
+// RAM-test pattern clears cannot arm substitution for the demo.
+wire        feat_ram_wr = cpu_ram_memrq & MWR & (cpu_mem_addr[19:16] == 4'hA);
+wire        feat_wr_lo  = feat_ram_wr & ~cpu_mem_addr[0];
+wire        feat_wr_hi  = feat_ram_wr & ~cpu_n_ube;
+wire [15:0] feat_addr   = { cpu_mem_addr[15:1], 1'b0 };
+wire [ 7:0] feat_lo     = cpu_mem_out[ 7:0];
+wire [ 7:0] feat_hi     = cpu_mem_out[15:8];
+
+reg  [ 7:0] credits_shadow [0:3];
+reg         world_armed    = 1'b0;
+reg         boot_done      = 1'b0;
+integer fi;
+initial begin
+    for (fi=0; fi<4; fi=fi+1)
+        credits_shadow[fi]=8'd0;
+end
+
+wire world_game = ~board_cfg.rom_2mbit;
+// Per-slot credits bytes A0055-A0058: word 0054 high, word 0056
+// low/high, word 0058 low.
+wire        credits_wr = (feat_wr_hi & (feat_addr == 16'h0054)) |
+                         (feat_wr_lo & (feat_addr == 16'h0056)) |
+                         (feat_wr_hi & (feat_addr == 16'h0056)) |
+                         (feat_wr_lo & (feat_addr == 16'h0058));
+wire [ 1:0] credits_idx = (feat_addr == 16'h0054) ? 2'd0 :
+                          (feat_addr == 16'h0058) ? 2'd3 :
+                          feat_wr_hi ? 2'd2 : 2'd1;
+wire [ 7:0] credits_val = feat_wr_hi ? feat_hi : feat_lo;
+wire [ 7:0] credits_old = credits_shadow[credits_idx];
+// A consumed credit is a BCD decrement by one (01->00, 10->09,
+// 99->98 in Free Play). Requiring that exact step keeps boot
+// RAM-test pattern clears and attract-init credit clears from
+// arming substitution for the demo.
+wire        credits_consumed = (credits_old != 8'd0) &
+    (credits_old[3:0] <= 4'd9) & (credits_old[7:4] <= 4'd9) &
+    (credits_val == (credits_old[3:0] == 4'd0 ?
+                     credits_old - 8'd7 : credits_old - 8'd1));
+wire world_wr   = feat_wr_lo & (feat_addr == 16'h0B2A) & (feat_lo == 8'd0);
+wire lives_wr   = feat_wr_hi & (feat_hi != 8'd0) &
+                  ((feat_addr == 16'h0BB2) | (feat_addr == 16'h0BC2) |
+                   (feat_addr == 16'h0BD2) | (feat_addr == 16'h0BE2));
+
+wire world_sub = world_game & world_armed & world_wr &
+                 (start_world != 3'd0) & (start_world <= 3'd5);
+wire [15:0] ram_din = {
+    cpu_mem_out[15:8],
+    world_sub ? {5'd0, start_world} : cpu_mem_out[7:0]
+};
+
+always @(posedge clk_sys) begin
+    if (!reset_n) begin
+        world_armed    <= 1'b0;
+        boot_done      <= 1'b0;
+        for (fi=0; fi<4; fi=fi+1)
+            credits_shadow[fi] <= 8'd0;
+    end else begin
+        if (world_wr & ~world_armed)
+            boot_done <= 1'b1;
+        if (credits_wr) begin
+            if (boot_done & credits_consumed)
+                world_armed <= 1'b1;
+            credits_shadow[credits_idx] <= credits_val;
+        end
+        if (lives_wr)
+            world_armed <= 1'b0;
+    end
+end
+
 wire hs_access = hs_read | hs_write;
 assign hs_dout = hs_address[0] ? cpu_ram_dout[15:8] : cpu_ram_dout[7:0];
 
@@ -210,7 +300,7 @@ singleport_ram #(.widthad(15), .width(8), .name("CPU0")) cpu_ram_0(
     .address(hs_access ? hs_address[15:1] : cpu_mem_addr[15:1]),
     .q(cpu_ram_dout[7:0]),
     .wren(hs_access ? (hs_write & ~hs_address[0]) : (cpu_ram_memrq & MWR & ~cpu_mem_addr[0])),
-    .data(hs_access ? hs_din : cpu_mem_out[7:0])
+    .data(hs_access ? hs_din : ram_din[7:0])
 );
 
 singleport_ram #(.widthad(15), .width(8), .name("CPU1")) cpu_ram_1(
@@ -218,7 +308,7 @@ singleport_ram #(.widthad(15), .width(8), .name("CPU1")) cpu_ram_1(
     .address(hs_access ? hs_address[15:1] : cpu_mem_addr[15:1]),
     .q(cpu_ram_dout[15:8]),
     .wren(hs_access ? (hs_write & hs_address[0]) : (cpu_ram_memrq & MWR & ~cpu_n_ube)),
-    .data(hs_access ? hs_din : cpu_mem_out[15:8])
+    .data(hs_access ? hs_din : ram_din[15:8])
 );
 
 rom_cache rom_cache(

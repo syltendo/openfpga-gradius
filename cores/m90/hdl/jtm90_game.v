@@ -143,6 +143,48 @@ jtm90_smp_reader u_smp_reader (
     .sdr_64bit (             )
 );
 
+
+// Pocket settings in spare dipsw bits above the 16-bit game DSW.
+// The CPU only reads dipsw[15:0] (through .dip_sw below), so bits
+// 16+ are free. Both settings are active-low, so an all-ones
+// DIP word -- PocketOS composes the word from all-ones and only
+// preset variables clear bits -- means stock behaviour:
+//   dipsw[18:16] Start World: ~value 0..5 = Japan, Africa,
+//     South America, North Pole, Eurasia, North America
+//     (111 = Japan; substitution in m90.sv, World sets only).
+//   dipsw[20:19] Player 1 is: ~value 0..3 = player slot 1..4,
+//     whose colours in both games are White, Red, Blue, Yellow
+//     (there is no Black slot). Pad 1 coin/start/joystick drive
+//     the selected slot whole, like Salamander's Player 1 is, so
+//     the HUD and credit side follow the slot. Pad 2 drives
+//     White when pad 1 took another slot, otherwise Red (stock);
+//     the remaining slots stay inactive. With the Cabinet DIP
+//     set to 2 Player the Blue/Yellow slots cannot join, as on
+//     the real cabinet; the default 4P Separate Coins can.
+wire [2:0] start_world = ~dipsw[18:16];
+wire [1:0] player_is   = ~dipsw[20:19];
+wire [1:0] pad2_slot   = (player_is == 2'd0) ? 2'd1 : 2'd0;
+
+wire [9:0] pad1_input = { 4'b0000, ~joystick1 };
+wire [9:0] pad2_input = { 4'b0000, ~joystick2 };
+reg  [9:0] slot_input [0:3];
+reg  [3:0] slot_coin;
+reg  [3:0] slot_start;
+integer si;
+always @* begin
+    for (si=0; si<4; si=si+1)
+        slot_input[si] = 10'd0;
+    slot_input[player_is] = pad1_input;
+    slot_input[pad2_slot] = pad2_input;
+    // coin/start lines are active-low: inactive slots idle high
+    slot_coin  = 4'b1111;
+    slot_start = 4'b1111;
+    slot_coin[player_is]  = coin[0];
+    slot_coin[pad2_slot]  = coin[1];
+    slot_start[player_is] = cab_1p[0];
+    slot_start[pad2_slot] = cab_1p[1];
+end
+
 m90 u_m90 (
     .clk_sys        ( clk           ),
     .clk_ram        ( clk           ),
@@ -160,20 +202,21 @@ m90 u_m90 (
     .VBlank         ( m90_vb        ),
     .AUDIO_L        ( m90_al        ),
     .AUDIO_R        ( m90_ar        ),
-    .coin           ( coin          ),
-    .start_buttons  ( cab_1p        ),
+    .coin           ( slot_coin     ),
+    .start_buttons  ( slot_start    ),
     // jtframe joysticks are active-low, [BUTTONS+3:0], with the same
     // bit positions the core expects (0=right, 1=left, 2=down, 3=up,
     // 4/5=buttons); the core's upper input bits stay inactive
-    .p1_input       ( { 4'b0000, ~joystick1 } ),
-    .p2_input       ( { 4'b0000, ~joystick2 } ),
-    .p3_input       ( 10'd0         ),
-    .p4_input       ( 10'd0         ),
+    .p1_input       ( slot_input[0] ),
+    .p2_input       ( slot_input[1] ),
+    .p3_input       ( slot_input[2] ),
+    .p4_input       ( slot_input[3] ),
     // jtframe dipsw carries the MAME DSW value (preset values);
     // m90.sv expects MiSTer's active-low DIP bytes and inverts
     // them for the CPU read, with NL = dip_sw[8]. Invert here so
     // the CPU reads the DSW value and NL=0 (normal) at flip-off.
     .dip_sw         ( ~dipsw[23:0]  ),
+    .start_world    ( start_world   ),
     .pause_rq       ( 1'b0          ),
     .cpu_paused     (               ),
     .cpu_turbo      ( 1'b0          ),
