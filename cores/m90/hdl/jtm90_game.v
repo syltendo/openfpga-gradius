@@ -6,7 +6,10 @@
    Jotego.
 
    Download layout of the .rom file (single stream, 8-byte jtframe
-   header first):
+   header first). Addresses below are FILE offsets; jtframe_dwnld
+   subtracts JTFRAME_HEADER before comparing BA/PROM starts and
+   driving prog_addr, so every start constant in macros.def and
+   below is the file offset minus 8 (header-less space):
      0x000008  CPU ROM    (SDRAM bank 0, up to 512 kB)
      0x080008  GFX ROM    (SDRAM bank 1, 1 MB)
      0x180008  samples    (SDRAM bank 2, 128 kB; moved out of BRAM
@@ -14,7 +17,8 @@
      0x1A0008  sound CPU  (core BRAM, 64 kB)   -> bram_cs bit 1
      0x1B0008  CPU key    (core BRAM, 256 B)   -> bram_cs bit 0
      0x1B0108  board cfg  (1 byte, latched below)
-   Everything from 0x1A0008 on is the PROM tail (JTFRAME_PROM_START):
+   Everything from file 0x1A0008 on is the PROM tail
+   (JTFRAME_PROM_START=0x1A0000 in header-less space):
    the framework hands those bytes to the game itself (prom_we).
    The SDRAM regions keep the core's own logical addressing; the
    adapters translate the core's absolute SDRAM addresses into bus
@@ -27,11 +31,12 @@ module jtm90_game(
 // Download ranges for the BRAM regions and the board cfg byte.
 // These live in the PROM tail of the stream (JTFRAME_PROM_START):
 // jtframe delivers PROM bytes to the game with prom_we and the
-// ABSOLUTE byte address on prog_addr, unlike SDRAM-bank writes,
+// header-less byte address on prog_addr, unlike SDRAM-bank writes,
 // which arrive bank-relative and word-addressed on prog_addr.
-localparam [23:0] SNDCPU_BASE = 24'h1A0008,
-                  CRYPT_BASE  = 24'h1B0008,
-                  CFG_ADDR    = 24'h1B0108;
+// Header-less prog_addr space (file offset - JTFRAME_HEADER).
+localparam [23:0] SNDCPU_BASE = 24'h1A0000,
+                  CRYPT_BASE  = 24'h1B0000,
+                  CFG_ADDR    = 24'h1B0100;
 
 wire        ce_pix, ce_pix2;
 wire [ 7:0] m90_r, m90_g, m90_b;
@@ -164,7 +169,11 @@ m90 u_m90 (
     .p2_input       ( { 4'b0000, ~joystick2 } ),
     .p3_input       ( 10'd0         ),
     .p4_input       ( 10'd0         ),
-    .dip_sw         ( dipsw[23:0]   ),
+    // jtframe dipsw carries the MAME DSW value (preset values);
+    // m90.sv expects MiSTer's active-low DIP bytes and inverts
+    // them for the CPU read, with NL = dip_sw[8]. Invert here so
+    // the CPU reads the DSW value and NL=0 (normal) at flip-off.
+    .dip_sw         ( ~dipsw[23:0]  ),
     .pause_rq       ( 1'b0          ),
     .cpu_paused     (               ),
     .cpu_turbo      ( 1'b0          ),
