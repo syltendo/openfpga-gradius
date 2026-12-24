@@ -181,8 +181,16 @@ jtm90_smp_reader u_smp_reader (
 //     the remaining slots stay inactive. With the Cabinet DIP
 //     set to 2 Player the Blue/Yellow slots cannot join, as on
 //     the real cabinet; the default 4P Separate Coins can.
+//     Bomberman (Japan) is a 2-player game outright (MAME
+//     bombrman: 2 players, 2 coins, no Cabinet DIP): its program
+//     never reads the P3/P4 coin/start bits, so Blue/Yellow
+//     could not coin or start at all. Its preset only offers
+//     White/Red; clamp here too so a Blue/Yellow value can
+//     never leave pad 1 driving a slot the game ignores.
 wire [2:0] start_world = ~dipsw[18:16];
-wire [1:0] player_is   = ~dipsw[20:19];
+wire [1:0] player_is_raw = ~dipsw[20:19];
+wire [1:0] player_is   = (japan_layout && player_is_raw[1]) ?
+                         2'd0 : player_is_raw;
 wire [1:0] pad2_slot   = (player_is == 2'd0) ? 2'd1 : 2'd0;
 
 wire [9:0] pad1_input = { 4'b0000, ~joystick1 };
