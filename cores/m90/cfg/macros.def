@@ -1,4 +1,10 @@
 CORENAME=JTM90
+
+# No JT logo background, no scrolling credits on pause/Home
+# (standing rule for all of Syl's cores)
+JTFRAME_OSD_NOLOGO
+-JTFRAME_CREDITS
+
 JTFRAME_RATE=60
 
 # Video configuration
