@@ -203,7 +203,12 @@ always @(posedge clk_sys) begin
     end
 end
 
-wire ce_cpu = ~paused & cpu_rom_ready & (ce_16m | cpu_turbo | |deferred_ce);
+// Pocket pause gates the vblank interrupt below instead of
+// ce_cpu: adding ~paused to the CPU clock enable blew the
+// Pocket fit (3534 LABs vs 1848, CI 51468965603), while the
+// game logic is frame-driven from n_intp0, so holding the
+// interrupt freezes play like other jtframe cores.
+wire ce_cpu = cpu_rom_ready & (ce_16m | cpu_turbo | |deferred_ce);
 
 
 // --- Pocket addition (fork-only): Start World ---
@@ -474,7 +479,7 @@ V35 v35(
     .intreq(0),
     .nmi(0),
 
-    .n_intp0(vblank),
+    .n_intp0(vblank & ~paused),
     .n_intp1(1),
     .n_intp2(1),
 
@@ -531,7 +536,7 @@ GA25 ga25(
 
     .reset(~reset_n),
 
-    .paused(paused),
+    .paused(1'b0),
 
     .mem_cs(ga25_memrq),
     .mem_wr(MWR),
