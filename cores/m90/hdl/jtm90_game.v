@@ -196,13 +196,18 @@ always @* begin
         slot_input[si] = 10'd0;
     slot_input[player_is] = pad1_input;
     slot_input[pad2_slot] = pad2_input;
-    // coin/start lines are active-low: inactive slots idle high
-    slot_coin  = 4'b1111;
-    slot_start = 4'b1111;
-    slot_coin[player_is]  = coin[0];
-    slot_coin[pad2_slot]  = coin[1];
-    slot_start[player_is] = cab_1p[0];
-    slot_start[pad2_slot] = cab_1p[1];
+    // jtframe coin/start lines are active-low, but the MiSTer
+    // m90 core expects them active-high (its SYSTEM port and
+    // P3/P4 switch bytes invert them for the CPU). Invert here:
+    // passing them through made every idle coin/start look
+    // pressed to the game, so Bomberman (Japan) auto-joined
+    // the red player 2 on its Normal-mode join screen.
+    slot_coin  = 4'b0000;
+    slot_start = 4'b0000;
+    slot_coin[player_is]  = ~coin[0];
+    slot_coin[pad2_slot]  = ~coin[1];
+    slot_start[player_is] = ~cab_1p[0];
+    slot_start[pad2_slot] = ~cab_1p[1];
 end
 
 m90 u_m90 (
@@ -238,7 +243,11 @@ m90 u_m90 (
     .dip_sw         ( ~dipsw[23:0]  ),
     .start_world    ( start_world   ),
     .japan_layout   ( japan_layout  ),
-    .pause_rq       ( 1'b0          ),
+    // Pause while the Pocket menu is open (dip_pause is
+    // jtframe's active-low pause: low in menu). The m90 core's
+    // pause gates the CPU/sound clocks and restores the GA25
+    // scroll state, as on MiSTer.
+    .pause_rq       ( ~dip_pause    ),
     .cpu_paused     (               ),
     .cpu_turbo      ( 1'b0          ),
     .sdr_bg_addr    ( sdr_bg_addr_w ),
