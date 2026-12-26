@@ -63,8 +63,101 @@ assign preLVBL     = ~vblank;
 assign st_dout = status_data;
 `endif
 
-always @(posedge clk or posedge rst) begin
-	if( rst ) color_source_rgb <= 2'd0;
+// Effective DIP word. The program samples the DIPs exactly once, in
+// its boot init (jsr $978 reads DSW0/DSW1/IN0/IN1 and stores inverted
+// copies; service flag, flip flag, demo-sounds flag and coinage all
+// come from that single sample). On hardware every Core Settings DIP
+// appeared dead -- Service Mode, Flip Screen, Demo Sounds (attract
+// silent) and Free Play alike -- which is what a DIP word arriving
+// after that sample, or never arriving, produces. The shell DIP
+// register resets to all-ones and only changes when PocketOS writes
+// the interact MMR, so:
+//  - all-ones means PocketOS has not written yet: present the MAME
+//    defaults (DSW0=FF 1 coin/1 credit, DSW1=42 demo sounds on,
+//    SW3=17 flip off/service normal/upright/2-button) instead of a
+//    word that reads as demo off + 3-button layout;
+//  - any later change of the effective word pulses the warm-reset
+//    stretch below, so the program re-samples at init no matter when
+//    PocketOS writes. A write during reset needs no extra pulse: the
+//    sample happens after reset falls.
+// Diagnostic forcing removed 2026-12-17: the fault was downstream in
+// jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
+// mux), not in the PocketOS DIP write path.
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h5817_42ff : dipsw;
+// Fast setting (Core Settings, interact id 21): spare DIP bit 21,
+// ACTIVE-HIGH -- 1 = On (CPU at 1.75x, see jtsala_gx400_cen),
+// 0 = Off (stock timing). Active-high so every existing default
+// word (32'h001742ff above and the preset Default words) already
+// means Off; no preset word changes needed. Bit 21 is not exposed
+// to the game (IN0/IN1/IN2 below never carry it), so no masking
+// is needed. Toggling it changes dipsw_eff, which pulses the
+// warm-reset stretch below like any other DIP change.
+wire        fast_cpu = dipsw_eff[21];
+// Start Stage (interact id 22, bits [24:22]) and Start Loop
+// (interact id 23, bits [26:25]), both ACTIVE-HIGH with
+// 0 = stage 1 / loop 1, so every existing default word already
+// means stock. The substitution itself lives in jtsala_main
+// (armed by a new game start, applied to the init clears of the
+// stage/loop bytes); neither field is exposed to the game as an
+// input.
+wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
+wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
+// Player 1 is (interact id 24, dipsw[27]), ACTIVE-LOW: 1 = Vic
+// Viper (stock: pad 1 drives player 1), 0 = Lord British (pads
+// swapped below, so pad 1 coins/starts/drives player 2 and the
+// game itself gives it the red ship, the right-side HUD and, on
+// Life Force (Japan), the Lord British power-up bar order).
+// Active-low so an uncovered bit -- PocketOS composes the DIP
+// word from all-ones -- can never swap by accident; the
+// pre-write default word above carries bit 27 = 1 for the same
+// reason, and bit 28 = 1 so Turbo (below) is Off pre-write.
+// dipsw[30]=Konami Code (Life Force (Japan) preset only),
+// ACTIVE-LOW: 1=Off, 0=On, so an uncovered bit (every other
+// version's preset, pre-write default above) means Off.
+// Bit 29 and 31 remain unused.
+wire        ship_swap   = ~dipsw_eff[27];
+reg  [31:0] dipsw_prev = 32'h5817_42ff;
+// Start Stage/Loop bits are excluded from dip_changed: the
+// selection is only read at the next game start, so it must not
+// add a warm-reset stretch of its own. Note the Pocket shell
+// still pulses its own brief reset on ANY dipsw word change
+// (jtframe_pocket_cfg dipsw_rst, ORed into rst in
+// jtframe_pocket_base), so changing the selection in Core
+// Settings does restart the core to attract like any other
+// setting -- the new selection then applies at the next
+// coin/start. The exclusion keeps that to the shell's brief
+// pulse instead of the ~10 ms stretch below.
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h0fc0_0000) != 32'd0;
+
+always @(posedge clk) dipsw_prev <= dipsw_eff;
+
+// Warm-reset stretching, same lesson as the Gradius JP board: a DIP
+// change in Core Settings only pulses the shell reset briefly, and the
+// game samples the SW3 bits (flip screen, service mode) at boot. On
+// hardware, toggling Service Mode or Flip Screen appeared to do
+// nothing, i.e. the short pulse did not reliably reboot the boards
+// into the new DIP state. Stretch the internal reset to ~10 ms after
+// the shell reset falls so main, video colour path and sound all
+// restart together, as on a cold launch. clk is 49.152 MHz, so
+// 2^19 cycles is ~10.7 ms.
+reg [18:0] rst_stretch_cnt = 19'd0;
+reg        rst_stretch     = 1'b0;
+wire       rst_int         = rst | rst_stretch;
+
+always @(posedge clk) begin
+	if( rst || (dip_changed && !rst_int) ) begin
+		rst_stretch_cnt <= 19'h7ffff;
+		rst_stretch     <= 1'b1;
+	end else if( rst_stretch ) begin
+		if( rst_stretch_cnt == 19'd0 )
+			rst_stretch <= 1'b0;
+		else
+			rst_stretch_cnt <= rst_stretch_cnt - 19'd1;
+	end
+end
+
+always @(posedge clk or posedge rst_int) begin
+	if( rst_int ) color_source_rgb <= 2'd0;
 	else if( pxl_cen ) color_source_rgb <= color_source;
 end
 
@@ -77,6 +170,7 @@ end
 jtsala_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
+	.cpu_fast            ( fast_cpu          ), // Fast On: CPU 1.75x
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
@@ -89,31 +183,228 @@ jtsala_gx400_cen u_cen(
 
 // ---------------------------------------------------------------------------
 // Player/system inputs, assembled as active-high bytes in the MAME layout
-// (INPUT_PORTS(salamand) in doc/nemesis.cpp). jtframe joystick bits:
-// [0]=right, [1]=left, [2]=down, [3]=up, [4]=Shot, [5]=Missile,
-// [6]=Power-up. DIPSW3[4] (dipsw[20]) selects the button layout, as in the
-// MiSTer core: 1 = 2-button (Salamander: Shot, Missile), 0 = 3-button
-// (Life Force (Japan): Power-up, Shot, Missile). The bit defaults to 1,
-// so Salamander plays correctly out of the box.
-// IN0 bits 5-7 are the SW3 DIP switches (flip screen, unused, test),
-// parked at their inactive (high) defaults; IN1 bit 7 is the cabinet
-// DIP, parked low (upright).
+// (INPUT_PORTS(salamand) in doc/nemesis.cpp: every coin/start/service/
+// joystick/button bit is IP_ACTIVE_HIGH). jtframe cabinet and joystick
+// signals are active low (idle high), so each one is inverted here --
+// passing them raw reads as every input pressed at once, and the service
+// bit held high at idle boots straight into the IO TEST screen.
+// jtframe joystick bits: [0]=right, [1]=left, [2]=down, [3]=up,
+// [4]=Shot (Pocket B), [5]=Missile (Pocket A), [6]=Shot+Missile
+// (Pocket X, both buttons at once, as in the Gradius core),
+// [7]=Power-up (Pocket Y, Life Force (Japan) only).
+// DIPSW3[4]
+// (dipsw[20]) selects the button layout: 1 = 2-button (Salamander:
+// Shot, Missile; Y unassigned), 0 = 3-button (Life Force (Japan):
+// Power-up on Y, Shot, Missile; X still fires both). The bit
+// defaults to 1, so Salamander plays correctly out of the box; the
+// Life Force (Japan) preset clears it.
+// DIP word layout (byte per switch bank, as exposed in Core Settings):
+// dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
+// screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
+// mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
+// 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
+// setting (1=On, CPU 1.75x; not a game input, see fast_cpu above),
+// dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
+// dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4), consumed by
+// jtsala_main's init substitution; dipsw[27]=Player 1 is
+// (1=Vic Viper, 0=Lord British, pads swapped -- see ship_swap).
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
-wire       coin1 = dipsw[10] ? ( coin[0] | coin[1] ) : coin[0]; // DIPSW2[2]: one coin slot
-wire       btn3  = ~dipsw[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
+wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
-assign in0 = { 3'b111, cab_1p[1], cab_1p[0], service, coin[1], coin1 };
-assign in1 = { 1'b0, btn3 ? joystick1[5] : 1'b0, btn3 ? joystick1[4] : joystick1[5], btn3 ? joystick1[6] : joystick1[4], joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
-assign in2 = { 1'b0, btn3 ? joystick2[5] : 1'b0, btn3 ? joystick2[4] : joystick2[5], btn3 ? joystick2[6] : joystick2[4], joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
+// Button pause on R (button 5, JTFRAME_BUTTONS=5), every version,
+// either pad: same IRQ-gate freeze as the Pocket menu pause but
+// the frozen image stays visible (no black gate), sound clocks
+// gated and outputs muted, second press resumes. Only toggles in
+// game with the Pocket menu closed; opening the menu while
+// button-paused stacks both pauses, closing it returns to the
+// button pause; game over clears it. in_game comes from main
+// (the $80047 flag writes).
+wire        in_game;
+wire        pause_btn = ~joystick1[8] | ~joystick2[8];
+reg         pause_btn_d;
+reg         paused_r;
+always @(posedge clk) begin
+    if( rst_int ) begin
+        pause_btn_d <= 1'b0;
+        paused_r    <= 1'b0;
+    end else begin
+        pause_btn_d <= pause_btn;
+        if( !in_game )
+            paused_r <= 1'b0;
+        else if( pause_btn & ~pause_btn_d & dip_pause )
+            paused_r <= ~paused_r;
+    end
+end
+wire        game_run = dip_pause & ~paused_r;
+wire signed [15:0] ym_l_raw, ym_r_raw;
+wire signed [10:0] pcm_l_raw, pcm_r_raw;
+wire signed [ 9:0] vlm_raw;
+assign ym_l  = paused_r ? 16'sd0 : ym_l_raw;
+assign ym_r  = paused_r ? 16'sd0 : ym_r_raw;
+assign pcm_l = paused_r ? 11'sd0 : pcm_l_raw;
+assign pcm_r = paused_r ? 11'sd0 : pcm_r_raw;
+assign vlm   = paused_r ? 10'sd0 : vlm_raw;
+
+// Konami Code, Life Force (Japan) only (btn3 layout + setting):
+// detector/grant FSM in jtsala_konami, state tracking and the
+// borrowed RAM port in jtsala_main. The press window is suspended
+// while button-paused so the code can be entered calmly; the
+// grant sequence then runs on resume.
+wire        konami_on = btn3 & ~dipsw_eff[30];
+wire        rearm_a, rearm_b;
+wire [ 7:0] owned_a, owned_b, opt_count;
+wire        inj_grant, inj_active, inj_we;
+wire [13:0] inj_addr;
+wire [ 7:0] inj_data;
+wire        konami_power_a, konami_power_b;
+
+// Coin/start exactly as the working Nemesis core wires them (active-low
+// shell lines inverted into the active-high IN0 byte): coin[0]/coin[1]
+// are Pocket Select on pads 1/2, cab_1p[0]/[1] are Pocket Start. Coin
+// lives on Select ONLY (Syl's choice, 2026-12-17): no face button
+// coins, X is Shot+Missile and Y is Power-up (Life Force JP) or
+// unassigned. Coin and Start are also named remappable commands in
+// input.json (Coin id 4 on pad_btn_select, Start id 5 on
+// pad_btn_start).
+// Program coin logic (disassembly $2F40/$317E, 2026-12-17): with the
+// Coin Slot(s) DIP set to 1 ($801E6=1) the left (blue) credit display
+// is hidden and coin slot 1 feeds the right (pink) counter -- that is
+// the game's own 1-slot behaviour, not a wiring swap. The MAME
+// default is 2 slots; keep settings there for separate P1/P2 credits.
+// Coinage "Disabled" (DSW0 low nibble 0) sets flag $80049, which makes
+// the coin routine return immediately, and the start routine ($2C58)
+// still requires credit > 0 with no free-play bypass: the game truly
+// offers no Free Play, so the option keeps its MAME name "Disabled".
+// Player 1 is = Lord British swaps the two pads whole: joystick,
+// coin (Select) and start, so a solo pad 1 coins the right slot,
+// starts player 2 and flies Lord British; docked coop simply
+// exchanges ships. Service stays unswapped (cabinet switch).
+wire [7:0] joy_a = ship_swap ? joystick2 : joystick1;
+wire [7:0] joy_b = ship_swap ? joystick1 : joystick2;
+wire       coin_a  = ship_swap ? coin[1]   : coin[0];
+wire       coin_b  = ship_swap ? coin[0]   : coin[1];
+wire       start_a = ship_swap ? cab_1p[1] : cab_1p[0];
+wire       start_b = ship_swap ? cab_1p[0] : cab_1p[1];
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, ~service,
+               ~coin_b, ~coin_a };
+// Turbo Shot+Missile (Core Settings, dipsw[28] active-low:
+// 1=Off, 0=On): while On, a held Shot and/or Missile is pulsed
+// one video frame in five (60.606 / 5 = 12.12 Hz) instead of
+// being held steady. Shot alone pulses Shot only, Missile alone
+// pulses Missile only, X (both) pulses both; the Life Force
+// (Japan) Power-up button is never pulsed. The generators sit
+// after the Player 1 is pad swap, so each logical player's own
+// pad is pulsed, solo or coop.
+//
+// Syl hardware report 2026-12-21: Turbo On + X also activated
+// the Life Force (Japan) power-up. The program only spends the
+// meter on an IN1 bit4 rising edge, and static wiring never
+// drives bit4 from X in the 3-button layout, so the Power-up
+// line itself must have been asserting alongside the combo
+// (shared physical button via PocketOS remap, or ghosting).
+// Guard (jtsala_power_guard, one per logical player, after the
+// pad swap): the Power-up rising edge is qualified. Y pressed
+// before X, or after X has been held two frames, activates at
+// once -- so a voluntary Y works without releasing X. Y
+// asserting together with X is the parasitic signature and is
+// blocked until Y is released and re-pressed. Turbo Off passes
+// Power-up through unchanged.
+wire turbo_en = ~dipsw_eff[28];
+wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
+wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
+wire raw_missile_a = ~joy_a[5] | ~joy_a[6];
+wire raw_missile_b = ~joy_b[5] | ~joy_b[6];
+
+reg  vblank_z;
+wire frame_tick = vblank & ~vblank_z;
+always @(posedge clk) vblank_z <= rst_int ? 1'b0 : vblank;
+
+wire turbo_a, turbo_b;
+jtsala_turbo u_turbo_a(
+    .clk        ( clk          ),
+    .rst        ( rst_int      ),
+    .frame_tick ( frame_tick   ),
+    .held       ( turbo_en & (raw_shot_a | raw_missile_a) ),
+    .active     ( turbo_a )
+);
+jtsala_turbo u_turbo_b(
+    .clk        ( clk          ),
+    .rst        ( rst_int      ),
+    .frame_tick ( frame_tick   ),
+    .held       ( turbo_en & (raw_shot_b | raw_missile_b) ),
+    .active     ( turbo_b )
+);
+wire shot_a    = turbo_en ? raw_shot_a    & turbo_a : raw_shot_a;
+wire shot_b    = turbo_en ? raw_shot_b    & turbo_b : raw_shot_b;
+wire missile_a = turbo_en ? raw_missile_a & turbo_a : raw_missile_a;
+wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
+wire power_a, power_b;
+jtsala_power_guard u_power_a(
+    .clk        ( clk        ),
+    .rst        ( rst_int    ),
+    .frame_tick ( frame_tick ),
+    .turbo_en   ( turbo_en   ),
+    .combo      ( ~joy_a[6]  ),
+    .power_in   ( ~joy_a[7]  ),
+    .power_out  ( power_a    )
+);
+jtsala_power_guard u_power_b(
+    .clk        ( clk        ),
+    .rst        ( rst_int    ),
+    .frame_tick ( frame_tick ),
+    .turbo_en   ( turbo_en   ),
+    .combo      ( ~joy_b[6]  ),
+    .power_in   ( ~joy_b[7]  ),
+    .power_out  ( power_b    )
+);
+
+// IN1/IN2 button bits: 2-button layout bit4=Shot, bit5=Missile;
+// 3-button (Life Force JP) bit4=Power-up, bit5=Shot, bit6=Missile.
+// Pocket X (joystick[6]) asserts Shot and Missile together in both.
+assign in1 = { dipsw_eff[19],
+               btn3 ? missile_a : 1'b0,
+               btn3 ? shot_a : missile_a,
+               btn3 ? (power_a | konami_power_a) : shot_a,
+               ~joy_a[2], ~joy_a[3], ~joy_a[0], ~joy_a[1] };
+assign in2 = { 1'b0,
+               btn3 ? missile_b : 1'b0,
+               btn3 ? shot_b : missile_b,
+               btn3 ? (power_b | konami_power_b) : shot_b,
+               ~joy_b[2], ~joy_b[3], ~joy_b[0], ~joy_b[1] };
+
+jtsala_konami u_konami(
+	.rst        ( rst_int    ),
+	.clk        ( clk        ),
+	.pxl_cen    ( pxl_cen    ),
+	.frame_tick ( frame_tick ),
+	.enable     ( konami_on & in_game & dip_pause &
+	              dipsw_eff[18] & service ),
+	.hold_timer ( paused_r   ),
+	.rearm_a    ( rearm_a    ),
+	.rearm_b    ( rearm_b    ),
+	.joy_a      ( joy_a      ),
+	.joy_b      ( joy_b      ),
+	.owned_a    ( owned_a    ),
+	.owned_b    ( owned_b    ),
+	.opt_count  ( opt_count  ),
+	.grant      ( inj_grant  ),
+	.inj_active ( inj_active ),
+	.inj_addr   ( inj_addr   ),
+	.inj_data   ( inj_data   ),
+	.inj_we     ( inj_we     ),
+	.power_a    ( konami_power_a ),
+	.power_b    ( konami_power_b ),
+	.triggered  (            )
+);
 
 // ---------------------------------------------------------------------------
 // Main board
 // ---------------------------------------------------------------------------
 
 jtsala_main u_main(
-	.rst                 ( rst              ),
+	.rst                 ( rst_int          ),
 	.clk                 ( clk              ),
 	.pxl_cen             ( pxl_cen          ),
 	.cen_9               ( cen_9            ),
@@ -164,8 +455,21 @@ jtsala_main u_main(
 	.in0                 ( in0              ),
 	.in1                 ( in1              ),
 	.in2                 ( in2              ),
-	.dipsw               ( dipsw[23:0]      ),
-	.dip_pause           ( dip_pause        ),
+	.dipsw               ( dipsw_eff[23:0]   ),
+	.start_stage         ( start_stage       ),
+	.start_loop          ( start_loop        ),
+	.dip_pause           ( game_run         ),
+	.in_game             ( in_game          ),
+	.rearm_a             ( rearm_a          ),
+	.rearm_b             ( rearm_b          ),
+	.owned_a             ( owned_a          ),
+	.owned_b             ( owned_b          ),
+	.opt_count           ( opt_count        ),
+	.inj_grant           ( inj_grant        ),
+	.inj_active          ( inj_active       ),
+	.inj_addr            ( inj_addr         ),
+	.inj_data            ( inj_data         ),
+	.inj_we              ( inj_we           ),
 	.debug_bus           ( debug_bus        ),
 	.st_dout             ( st_main          )
 );
@@ -177,7 +481,7 @@ jtsala_main u_main(
 // Capture the source tag at the same pixel enable as main's palette RGB
 // register. Colmix delays it one master clock alongside the measured LUT.
 jtsala_colmix u_colmix(
-	.rst      ( rst              ),
+	.rst      ( rst_int          ),
 	.clk      ( clk              ),
 	.pxl_cen  ( pxl_cen          ),
 	.source   ( color_source_rgb ),
@@ -200,7 +504,7 @@ jtsala_colmix u_colmix(
 
 jtsala_gx400a_video u_video(
 	.clk                  ( clk                  ),
-	.rst                  ( rst                  ),
+	.rst                  ( rst_int              ),
 	.pxl_cen              ( pxl_cen              ),
 	.pxl_cenb             ( pxl_cenb             ),
 	.clk6                 ( clk6                 ),
@@ -278,10 +582,10 @@ jtsala_gx400a_video u_video(
 
 jtsala_sound u_sound(
 	.clk              ( clk               ),
-	.rst              ( rst               ),
-	.cen_3p5          ( cen_3p5           ),
-	.cen_1p7          ( cen_1p7           ),
-	.cpu_cen          ( sndcpu_cen        ),
+	.rst              ( rst_int           ),
+	.cen_3p5          ( cen_3p5 & ~paused_r  ),
+	.cen_1p7          ( cen_1p7 & ~paused_r  ),
+	.cpu_cen          ( sndcpu_cen & ~paused_r ),
 
 	.sndcode          ( sndcode           ),
 	.sndint           ( sndint            ),
@@ -300,11 +604,11 @@ jtsala_sound u_sound(
 	.k007232_data     ( k007232_data      ),
 	.k007232_ok       ( k007232_ok        ),
 
-	.ym_l             ( ym_l              ),
-	.ym_r             ( ym_r              ),
-	.pcm_l            ( pcm_l             ),
-	.pcm_r            ( pcm_r             ),
-	.vlm              ( vlm               ),
+	.ym_l             ( ym_l_raw          ),
+	.ym_r             ( ym_r_raw          ),
+	.pcm_l            ( pcm_l_raw         ),
+	.pcm_r            ( pcm_r_raw         ),
+	.vlm              ( vlm_raw           ),
 
 	.debug_bus        ( debug_bus         ),
 	.st_dout          ( st_sound          )

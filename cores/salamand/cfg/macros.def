@@ -1,7 +1,11 @@
 # [*]
 CORENAME=JTSALAMAND
 
-JTFRAME_BUTTONS=3
+# No JT logo background, no scrolling credits on pause/Home
+JTFRAME_OSD_NOLOGO
+-JTFRAME_CREDITS
+
+JTFRAME_BUTTONS=5
 JTFRAME_COLORW=8
 JTFRAME_RATE=60.61
 JTFRAME_HSIZE_DIV=8
@@ -16,7 +20,11 @@ JTFRAME_PLL=jtframe_pll6144
 
 JTFRAME_BA1_START=0x80000
 JTFRAME_BA2_START=0x88000
-JTFRAME_PROM_START=0x88000
+# No PROMs are captured by this core (prom_vol.hex is unused): the whole
+# ROM stream goes to SDRAM. PROM_START must sit past the end of the ROM
+# (0xAC000); at 0x88000 jtframe_dwnld treated the VLM/K007232 tail as
+# PROM data (prom_we, prog_we=0) and bank 2 was never downloaded.
+JTFRAME_PROM_START=0xAC000
 JTSALAMAND_VLM_START=0x88000
 JTSALAMAND_K007232_START=0x8C000
 

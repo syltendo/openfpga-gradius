@@ -11,11 +11,13 @@ mustbe.machines=[ "salamand" ]
 main=[ "salamand" ]
 
 [buttons]
-# Life Force (Japan) uses a 3rd button (Power-up); Salamander itself uses
-# only Shot/Missile. The layout switch lives in the shell (dipsw[20]):
-# 2-button mode maps Shot->B, Missile->A; 3-button mode maps Power-up->X.
+# Pocket layout (Syl, 2026-12-17): Shot on B, Missile on A,
+# Shot+Missile on X (both at once, as in the Gradius core), Power-up
+# on Y (Life Force (Japan) only; unassigned in the Salamander
+# versions, whose input presets omit it). Coin is on Select only and Start on Start, as
+# named remappable commands in input.json -- no face button coins.
 names=[
-    { names="Shot,Missile,Power-up", map="BAX" },
+    { names="Shot,Missile,Shot+Missile,Power-up", map="BAXY" },
 ]
 
 [ROM]
@@ -24,7 +26,11 @@ regions=[
     # must present the 16-bit words pre-swapped for the 68000 to read them back
     # big-endian. Without it the reset SSP loads as 0x0600F07F (odd) -> address
     # error -> double fault -> CPU halts after 12 bus cycles.
-    { name="maincpu",  width=16, no_offset=true, reverse=true },
+    # No no_offset: the maincpu region is sparse (program at 0x00000, mask
+    # ROM at 0x40000, gap in between). no_offset packed the mask ROM right
+    # after the program at 0x20000, so the 68000 read its data tables and
+    # graphics shifted by 128kB (mosaic sprites, attract freeze).
+    { name="maincpu",  width=16, reverse=true },
     { name="audiocpu", start="JTFRAME_BA1_START"  },
     { name="vlm",      start="JTSALAMAND_VLM_START"  },
     { name="k007232",  start="JTSALAMAND_K007232_START"  },

@@ -9,6 +9,12 @@ include:
   - file: audio.yaml
     core: salamand
 
+params:
+  # K007232 sits 16kB into bank 2 (after the VLM data); the bus offset
+  # is in SDRAM words. Without it the sample ROM read from bank offset 0,
+  # overlapping the VLM region.
+  - { name: K007232_OFFSET, value: "(`JTSALAMAND_K007232_START-`JTFRAME_BA2_START)>>1" }
+
 clocks:
   clk48:
     - mul: 67
@@ -33,6 +39,7 @@ sdram:
       - name: k007232     # K007232 sample ROM
         addr_width: 17    # 128kB
         data_width: 8
+        offset: K007232_OFFSET
 
 bram:
   # Color RAM: 2 x 2k x 8-bit, CPU word address and independent byte strobes.
