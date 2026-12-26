@@ -112,7 +112,7 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // pre-write default word above carries bit 27 = 1 for the same
 // reason, and bit 28 = 1 so Turbo (below) is Off pre-write.
 // Small Hitbox (interact id 26, dipsw[29]), ACTIVE-LOW:
-// 1 = Off (stock ship half-size 4/5), 0 = On (2/2 at spawn,
+// 1 = Off (stock ship half-size 4/5), 0 = On (1/1 at spawn,
 // substitution in jtsala_main). Active-low so an uncovered
 // bit can never shrink the hitbox by accident; default word
 // above carries bit 29 = 1.

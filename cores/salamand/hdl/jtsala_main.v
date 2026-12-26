@@ -91,7 +91,7 @@ module jtsala_main
     input  [23:0] dipsw,        // [7:0]=DIPSW1 (SW1), [15:8]=DIPSW2 (SW2)
     input  [ 2:0] start_stage,  // Start Stage select: 0 = stage 1 .. 5 = stage 6
     input  [ 1:0] start_loop,   // Start Loop select:  0 = loop 1 .. 3 = loop 4
-    input         small_hitbox, // Small Hitbox: 1 = ship half-size 2/2 (stock 4/5)
+    input         small_hitbox, // Small Hitbox: 1 = ship half-size 1/1 (stock 4/5)
     input         dip_pause,
     // Konami Code (Life Force (Japan) only, jtsala_konami in the
     // shell): game state tracking + borrowed work-RAM high lane.
@@ -442,17 +442,23 @@ wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
 // Small Hitbox (interact id 26, dipsw[29] active-low in shell):
 // at ship spawn the program writes half-size word $0405 to
 // $80516 (P1) / $80546 (P2), same in all five versions
-// (sim-verified 2026-12-22). Substitute $0202 while a game is
+// (sim-verified 2026-12-22). Substitute $0101 while a game is
 // running (hitbox_armed, set by the same $80047=1 new-game
 // write that arms Start Stage, cleared at game over), so the
 // attract/demo ship keeps stock size. Takes effect at next
-// spawn/respawn; capsule pickup shrinks very slightly (same
-// collision engine), terrain/Options/Force Field untouched.
+// spawn/respawn. Measured 2026-12-26 (real collision routine,
+// all five versions): first byte is the horizontal half-width,
+// second byte the full vertical height, so $0101 is a 2x1 px
+// continuous box (point target kills at dx -1..+1, dy 0..+1;
+// stock $0405 is 8x5, dx -4..+4, dy -2..+3). Applies via the
+// ship-vs-grid routine to enemies, bullets and large objects
+// alike; capsule pickup (fixed 32x32), terrain, Options and
+// Force Field are untouched.
 wire ship_size_wr = workram_wr & ~uds_n & ~lds_n &
                     cpu_dout == 16'h0405 &
                     (cpu_addr == 23'h4028b | cpu_addr == 23'h402a3);
 wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
-wire [15:0] ram_din = hitbox_sub ? 16'h0202 :
+wire [15:0] ram_din = hitbox_sub ? 16'h0101 :
                       loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
                       stage_sub ? { 5'b0, start_stage_clamped, cpu_dout[7:0] } :
                                   cpu_dout;
