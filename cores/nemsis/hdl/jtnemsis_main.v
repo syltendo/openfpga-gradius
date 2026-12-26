@@ -103,6 +103,7 @@ module jtnemsis_main
     input  [23:0] dipsw,
     input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
     input         konami_on,   // Konami Code setting (dipsw bit 26, active-low)
+    input         small_on,    // Small Hitbox setting (dipsw bit 27, active-low)
     input         pause_btn,   // Pause button (R), pressed level, either pad
     output        paused,      // button pause active (frozen game, image held)
     input         service,
@@ -142,7 +143,8 @@ wire        u13j_q4, u13j_q5, u13j_q6, u13j_q7;
 wire [ 7:0] u11k_ioctl_din, u13j_ioctl_din;
 wire [23:1] cpu_addr;
 wire [15:0] cpu_dout;
-reg  [15:0] cpu_din;
+reg  [15:0] cpu_din_raw;
+wire [15:0] cpu_din;
 wire [ 7:0] ram_hi_dout, ram_lo_dout;
 wire [ 7:0] u11k_out, u13j_out;
 reg  [ 7:0] input_mux_out;
@@ -508,6 +510,30 @@ jtnemsis_konami u_konami(
     .triggered  (                   )
 );
 
+// Small Hitbox (see jtnemsis_hitbox.v): substitutes the ship
+// collision window immediates on the CPU data bus while a game
+// is running, latched at new-game and at each spawn/respawn
+// (ship state byte 0x60800, JP 0x70800, written with 1), so
+// attract/demo and the boot ROM checksum stay stock and a
+// mid-life toggle applies at the next respawn.
+wire spawn_wr = ~uds_n & cpu_dout[15:8] == 8'd1 &
+    ( (ram_wr   & cpu_addr == 23'h30400) |
+      (addon_wr & cpu_addr == 23'h38400) );
+jtnemsis_hitbox u_hitbox(
+    .rst           ( rst                             ),
+    .clk           ( clk                             ),
+    .small_on      ( small_on                        ),
+    .jp_mode       ( jp_mode                         ),
+    .arm_wr        ( arm_wr                          ),
+    .flag_clear_wr ( flag_wr & cpu_dout[7:0] == 8'd0 ),
+    .spawn_wr      ( spawn_wr                        ),
+    .rnw           ( rnw                             ),
+    .cpu_addr      ( cpu_addr                        ),
+    .din_raw       ( cpu_din_raw                     ),
+    .din           ( cpu_din                         ),
+    .small_active  (                                 )
+);
+
 assign input_mux_sel = cpu_addr[2:1];
 
 // The Nemesis board's optocouplers make its input ports active
@@ -599,20 +625,20 @@ end
 
 always @(*) begin
 	case( 1'b0 )
-		prom_cs_n:      cpu_din = main_data;
-		data_cs_n:      cpu_din = tail_sel ? tail_data : main_data;
-		ram_cs_n:       cpu_din = { ram_hi_dout, ram_lo_dout };
-		sram_cs_n:      cpu_din = { 8'h00, sram_dout };
-		addon_cs_n:     cpu_din = { addon_hi_dout, addon_lo_dout };
-		color_ram:      cpu_din = pal_cpu_dout;
-		dip1_g_n:       cpu_din = { 8'h00, dipsw[7:0] };
-		dip2_g_n:       cpu_din = { 8'h00, dipsw[15:8] };
-		test_g_n:       cpu_din = { 8'h00, input_mux_d };
-		input_mux_g_n:  cpu_din = { 8'h00, input_mux_out };
-		u11k_g_n:       cpu_din = { 8'h00, u11k_out };
-		u13j_g_n:       cpu_din = { 8'h00, u13j_out };
-		video_cs_n:     cpu_din = video_din;
-		default:        cpu_din = jp_mode & cpu_addr[23:12] == 12'h05d
+		prom_cs_n:      cpu_din_raw = main_data;
+		data_cs_n:      cpu_din_raw = tail_sel ? tail_data : main_data;
+		ram_cs_n:       cpu_din_raw = { ram_hi_dout, ram_lo_dout };
+		sram_cs_n:      cpu_din_raw = { 8'h00, sram_dout };
+		addon_cs_n:     cpu_din_raw = { addon_hi_dout, addon_lo_dout };
+		color_ram:      cpu_din_raw = pal_cpu_dout;
+		dip1_g_n:       cpu_din_raw = { 8'h00, dipsw[7:0] };
+		dip2_g_n:       cpu_din_raw = { 8'h00, dipsw[15:8] };
+		test_g_n:       cpu_din_raw = { 8'h00, input_mux_d };
+		input_mux_g_n:  cpu_din_raw = { 8'h00, input_mux_out };
+		u11k_g_n:       cpu_din_raw = { 8'h00, u11k_out };
+		u13j_g_n:       cpu_din_raw = { 8'h00, u13j_out };
+		video_cs_n:     cpu_din_raw = video_din;
+		default:        cpu_din_raw = jp_mode & cpu_addr[23:12] == 12'h05d
 		                        ? 16'h0000   // 0x5d000 sound status, bit 0 clear
 		                        : 16'hffff;
 	endcase
