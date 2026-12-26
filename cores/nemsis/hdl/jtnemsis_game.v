@@ -323,11 +323,29 @@ jtnemsis_colmix u_colmix(
 	.preLVBL  ( preLVBL          ),
 	.LHBL     ( LHBL             ),
 	.LVBL     ( LVBL             ),
-	.red      ( red              ),
-	.green    ( green            ),
-	.blue     ( blue             ),
+	.red      ( red_raw          ),
+	.green    ( green_raw        ),
+	.blue     ( blue_raw         ),
 	.gfx_en   ( gfx_en           )
 );
+
+// Button pause: frozen image slightly dimmed (75% per channel, exact
+// 3/4 scaling, no colour shift) so pause reads at a glance; full
+// brightness restored instantly on resume. In-game pause only --
+// no PocketOS overlay here, and the Pocket menu pause background
+// is untouched.
+wire [7:0] red_raw, green_raw, blue_raw;
+function [7:0] dim75;
+    input [7:0] c;
+    reg [9:0] t;
+    begin
+        t = {2'b00, c} + {1'b0, c, 1'b0};
+        dim75 = t[9:2];
+    end
+endfunction
+assign red   = paused ? dim75(red_raw)   : red_raw;
+assign green = paused ? dim75(green_raw) : green_raw;
+assign blue  = paused ? dim75(blue_raw)  : blue_raw;
 
 // ---------------------------------------------------------------------------
 // Video board
