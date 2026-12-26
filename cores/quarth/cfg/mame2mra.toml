@@ -10,11 +10,16 @@ main=[ "blockhl" ]
 [buttons]
 # MAME declares 3 buttons per player, but the board wires a single
 # Shoot line (decoryah ties all three port bits to it, and so does
-# the main module). Map string: with jtframe's Pocket button
-# numbering, button 1 lands on the physical A button, as on the
-# Gradius core (nibble 1 -> physical A).
+# the main module). Button 4 is Pause on R (JTFRAME_BUTTONS=4; R
+# never reaches the game, it toggles the core's button pause).
+# Map string: with jtframe's Pocket button numbering, button 1
+# lands on the physical A button, as on the Gradius core
+# (nibble 1 -> physical A).
+# Packaging note: the shipped input.json / Input presets declare
+# Shoot x3, Coin, Start, Pause (ids 0-5); a plain regen from this
+# file would renumber them.
 names=[
-    { names="Shoot,Shoot,Shoot", map="BAX" },
+    { names="Shoot,Shoot,Shoot,Pause", map="BAXR" },
 ]
 
 [ROM]

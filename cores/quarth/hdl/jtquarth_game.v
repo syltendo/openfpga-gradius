@@ -16,6 +16,41 @@ wire        tilesys_rom_dtack, obj_romrd, cpu_irq_n, snd_irq;
 assign debug_view = st_main;
 assign ram_din    = cpu_dout;
 
+// Pocket additions: button pause on R (button 4, JTFRAME_BUTTONS=4)
+// and Start Stage. The freeze is shared with the Pocket menu pause
+// (dip_pause low in the menu): the vblank interrupt gate in
+// jtquarth_main stops the game loop while video timing keeps
+// rendering, and the sound clocks are gated below. The menu pause
+// shows plain black (framework, JTFRAME_OSD_NOLOGO and
+// -JTFRAME_CREDITS); the button pause keeps the frozen image at
+// 75% brightness. Start Stage rides spare status bits 27:24; the
+// all-ones pre-write sentinel decodes as stage 0.
+wire        ingame, btn_paused;
+wire        freeze = btn_paused | ~dip_pause;
+wire [ 3:0] start_stage = dipsw == 32'hffff_ffff ? 4'd0 : dipsw[27:24];
+wire [ 7:0] vid_r, vid_g, vid_b;
+wire [15:0] snd_l, snd_r;
+
+jtquarth_pause u_pause(
+    .clk       ( clk                          ),
+    .rst       ( rst                          ),
+    .pause_btn ( ~joystick1[7] | ~joystick2[7] ),
+    .dip_pause ( dip_pause                    ),
+    .ingame    ( ingame                       ),
+    .service   ( service                      ),
+    .r_in      ( vid_r                        ),
+    .g_in      ( vid_g                        ),
+    .b_in      ( vid_b                        ),
+    .al_in     ( snd_l                        ),
+    .ar_in     ( snd_r                        ),
+    .btn_paused( btn_paused                   ),
+    .r_out     ( red                          ),
+    .g_out     ( green                        ),
+    .b_out     ( blue                         ),
+    .al_out    ( fm_l                         ),
+    .ar_out    ( fm_r                         )
+);
+
 jtquarth_main u_main(
     .rst            ( rst           ),
     .clk            ( clk           ),
@@ -34,9 +69,12 @@ jtquarth_main u_main(
     .cab_1p         ( cab_1p[1:0]   ),
     .coin           ( coin[1:0]     ),
     .service        ( service       ),
-    .joystick1      ( joystick1     ),
-    .joystick2      ( joystick2     ),
+    .joystick1      ( joystick1[6:0] ),
+    .joystick2      ( joystick2[6:0] ),
     .dipsw          ( dipsw[23:0]   ),
+    .freeze         ( freeze        ),
+    .start_stage    ( start_stage   ),
+    .ingame         ( ingame        ),
 
     .rst8           ( rst8          ),
     .irq_n          ( cpu_irq_n     ),
@@ -60,8 +98,8 @@ jtquarth_main u_main(
 jtquarth_sound u_sound(
     .rst            ( rst           ),
     .clk            ( clk           ),
-    .cen_fm         ( cen_fm        ),
-    .cen_fm2        ( cen_fm2       ),
+    .cen_fm         ( cen_fm & ~freeze ),
+    .cen_fm2        ( cen_fm2 & ~freeze ),
 
     .snd_irq        ( snd_irq       ),
     .snd_latch      ( snd_latch     ),
@@ -71,8 +109,8 @@ jtquarth_sound u_sound(
     .rom_data       ( snd_data      ),
     .rom_ok         ( snd_ok        ),
 
-    .fm_l           ( fm_l          ),
-    .fm_r           ( fm_r          ),
+    .fm_l           ( snd_l         ),
+    .fm_r           ( snd_r         ),
 
     .debug_bus      ( debug_bus     ),
     .st_dout        ( st_snd        )
@@ -120,9 +158,9 @@ jtquarth_video u_video(
     .lyra_ok        ( lyra_ok       ),
     .lyro_ok        ( lyro_ok       ),
 
-    .red            ( red           ),
-    .green          ( green         ),
-    .blue           ( blue          ),
+    .red            ( vid_r         ),
+    .green          ( vid_g         ),
+    .blue           ( vid_b         ),
 
     .gfx_en         ( gfx_en        ),
     .debug_bus      ( debug_bus     ),

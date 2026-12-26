@@ -29,6 +29,10 @@ module jtquarth_main(
     input       [ 6:0]  joystick1,
     input       [ 6:0]  joystick2,
     input       [23:0]  dipsw,
+    // Pocket additions: button/menu pause freeze, Start Stage
+    input               freeze,
+    input       [ 3:0]  start_stage,
+    output              ingame,
 
     // From video
     input               rst8,
@@ -52,6 +56,7 @@ module jtquarth_main(
     output      [ 7:0]  st_dout
 );
 
+wire [ 7:0] cpu_dout_raw;
 wire [23:0] cpu_a24;
 wire [15:0] A     = cpu_a24[15:0];
 wire [ 7:0] lines = cpu_a24[23:16];
@@ -137,6 +142,94 @@ always @* begin
     else if (rom_sel)     cpu_din = rom_data;
 end
 
+
+// ------------------------------------------------------------------
+// Pocket addition: Start Stage 0-9 (non-persistent Core Setting on
+// spare status bits 27:24, decoded in jtquarth_game). The program
+// keeps each player's progress in a BCD byte ($3884 / $3894, tens
+// digit = stage, units = area) in the video window, cleared to
+// zero by the playfield init, which then immediately re-reads it
+// for scroll speed, pattern complexity and the stage display.
+// Substituting that single zero write with the chosen stage in the
+// tens digit therefore gives a faithful arrival, except for the
+// scroll speed ($3883 / $3893), which the program initialises
+// from the difficulty rank alone and only increments at stage
+// changes: the speed init write is substituted too, with
+// min(7, base + stage), the played-game value. Music depends on
+// the area digit only, so area 0 needs no work.
+//
+// Arming is locked to a real game: the program sets $4080 to 1
+// for a real game and clears it for attract/demo, and writes the
+// difficulty rank to $40C2. A rising game flag arms both players;
+// a speed init write (value = rank, or rank-1 in versus) re-arms
+// that player, which covers player 2 joining mid-game. Continue
+// and life loss never clear the counter, so they keep the current
+// stage. The stage-end BCD increment (99 -> 00 at the ending)
+// cannot be substituted: by then the arm is long consumed, and
+// the speed increment writes base+stage+1, never a base value.
+wire        flag_wr  = cpu_we && ram_cs && A == 16'h4080;
+wire        rank_wr  = cpu_we && ram_cs && A == 16'h40c2;
+wire        cnt1_wr  = cpu_we && A == 16'h3884 && cpu_dout_raw == 8'h00;
+wire        cnt2_wr  = cpu_we && A == 16'h3894 && cpu_dout_raw == 8'h00;
+wire        spd1_wr  = cpu_we && A == 16'h3883;
+wire        spd2_wr  = cpu_we && A == 16'h3893;
+
+reg         ingame_r;
+reg  [ 1:0] rank_r;
+reg         arm1, arm2;
+reg         cnt1_wr_d, cnt2_wr_d;
+assign ingame = ingame_r;
+
+wire [3:0]  stage_cap = start_stage > 4'd9 ? 4'd9 : start_stage;
+wire        spd1_init = spd1_wr && ingame_r &&
+                        (cpu_dout_raw[1:0] == rank_r ||
+                         cpu_dout_raw == {6'd0, rank_r} - 8'd1) &&
+                        cpu_dout_raw < 8'd4;
+wire        spd2_init = spd2_wr && ingame_r &&
+                        (cpu_dout_raw[1:0] == rank_r ||
+                         cpu_dout_raw == {6'd0, rank_r} - 8'd1) &&
+                        cpu_dout_raw < 8'd4;
+wire [4:0]  spd1_sum  = {1'b0, cpu_dout_raw[3:0]} + {1'b0, stage_cap};
+wire [4:0]  spd2_sum  = {1'b0, cpu_dout_raw[3:0]} + {1'b0, stage_cap};
+
+always @(posedge clk) begin
+    if( rst ) begin
+        ingame_r  <= 1'b0;
+        rank_r    <= 2'd0;
+        arm1      <= 1'b0;
+        arm2      <= 1'b0;
+        cnt1_wr_d <= 1'b0;
+        cnt2_wr_d <= 1'b0;
+    end else begin
+        cnt1_wr_d <= cnt1_wr;
+        cnt2_wr_d <= cnt2_wr;
+        if( rank_wr ) rank_r <= cpu_dout_raw[1:0];
+        if( flag_wr ) begin
+            ingame_r <= cpu_dout_raw != 8'd0;
+            if( cpu_dout_raw != 8'd0 && !ingame_r ) begin
+                arm1 <= 1'b1;
+                arm2 <= 1'b1;
+            end
+            if( cpu_dout_raw == 8'd0 ) begin
+                arm1 <= 1'b0;
+                arm2 <= 1'b0;
+            end
+        end
+        if( spd1_init ) arm1 <= 1'b1;
+        if( spd2_init ) arm2 <= 1'b1;
+        // Disarm on the falling edge of the counter write strobe,
+        // so the substitution holds for the whole write cycle.
+        if( cnt1_wr_d && !cnt1_wr && arm1 ) arm1 <= 1'b0;
+        if( cnt2_wr_d && !cnt2_wr && arm2 ) arm2 <= 1'b0;
+    end
+end
+
+assign cpu_dout = cnt1_wr && arm1 && ingame_r ? {stage_cap, 4'd0} :
+                  cnt2_wr && arm2 && ingame_r ? {stage_cap, 4'd0} :
+                  spd1_init ? (spd1_sum > 5'd7 ? 8'd7 : {3'd0, spd1_sum}) :
+                  spd2_init ? (spd2_sum > 5'd7 ? 8'd7 : {3'd0, spd2_sum}) :
+                  cpu_dout_raw;
+
 // ------------------------------------------------------------------ sound
 always @(posedge clk, posedge rst) begin
     if( rst ) begin
@@ -144,7 +237,7 @@ always @(posedge clk, posedge rst) begin
         snd_irq   <= 1'b0;
     end else begin
         snd_irq <= cpu_we && io_sirq;
-        if( cpu_we && io_lat ) snd_latch <= cpu_dout;
+        if( cpu_we && io_lat ) snd_latch <= cpu_dout_raw;
     end
 end
 
@@ -162,13 +255,13 @@ jtkcpu u_cpu(
     .halt   ( 1'b0      ),
     .dtack  ( dtack     ),
     .nmi_n  ( 1'b1      ),
-    .irq_n  ( irq_n     ),
+    .irq_n  ( irq_n | freeze ),
     .firq_n ( 1'b1      ),
     .pcbad  (           ),
     .buserror(          ),
 
     .din    ( cpu_din   ),
-    .dout   ( cpu_dout  ),
+    .dout   ( cpu_dout_raw ),
     .addr   ( cpu_a24   ),
     .we     ( cpu_we    )
 );
