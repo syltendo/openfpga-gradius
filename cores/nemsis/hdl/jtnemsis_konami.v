@@ -58,16 +58,16 @@ reg  [7:0] pressed_d;
 wire [7:0] press_edge = pressed & ~pressed_d;
 
 // Expected press per step: one-hot in joystick bit positions.
-reg [7:0] expect;
+reg [7:0] expect_press;
 reg [3:0] step;
 always @(*) begin
     case( step )
-        4'd0, 4'd1: expect = 8'b0000_1000;  // Up
-        4'd2, 4'd3: expect = 8'b0000_0100;  // Down
-        4'd4, 4'd6: expect = 8'b0000_0010;  // Left
-        4'd5, 4'd7: expect = 8'b0000_0001;  // Right
-        4'd8:       expect = 8'b0010_0000;  // Shot
-        default:    expect = 8'b0100_0000;  // Missile
+        4'd0, 4'd1: expect_press = 8'b0000_1000;  // Up
+        4'd2, 4'd3: expect_press = 8'b0000_0100;  // Down
+        4'd4, 4'd6: expect_press = 8'b0000_0010;  // Left
+        4'd5, 4'd7: expect_press = 8'b0000_0001;  // Right
+        4'd8:       expect_press = 8'b0010_0000;  // Shot
+        default:    expect_press = 8'b0100_0000;  // Missile
     endcase
 end
 
@@ -123,7 +123,7 @@ always @(posedge clk) begin
             timer <= 22'd0;
         end else if( press_edge != 8'd0 ) begin
             timer <= 22'd0;
-            if( press_edge == expect ) begin
+            if( press_edge == expect_press ) begin
                 if( step == 4'd9 ) begin
                     step      <= 4'd0;
                     used      <= 1'b1;
