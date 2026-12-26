@@ -3,6 +3,7 @@ nemsis:
       - jtnemsis_game.v
       - jtnemsis_prom_dl.v
       - jtnemsis_jp_reset.v
+      - jtnemsis_konami.v
       - jtnemsis_mlab.v
       - jtnemsis_video_bram_if.v
       - jtnemsis_palram_if.v

@@ -61,6 +61,14 @@ wire [ 7:0] snd_sram_din, snd_sram_q;
 wire        snd_sram_we;
 
 wire        hflip, vflip;
+wire        paused;          // button pause (R) from jtnemsis_main
+wire [ 9:0] ay7e_raw, ay8e_raw;
+wire [ 7:0] wav1_raw, wav2_raw;
+// Button pause: sound clocks gated (music held) and outputs muted.
+assign ay7e = paused ? 10'd0 : ay7e_raw;
+assign ay8e = paused ? 10'd0 : ay8e_raw;
+assign wav1 = paused ?  8'd0 : wav1_raw;
+assign wav2 = paused ?  8'd0 : wav2_raw;
 wire        inter_non, resolution_288_256;
 wire        chacs_n, objram_n, vcs2, vcs1, vzcs;
 wire        h1_n, h2, v256, vblank;
@@ -288,6 +296,9 @@ jtnemsis_main u_main(
 	.cab_1p              ( cab_1p[1:0]      ),
 	.dipsw               ( dipsw[23:0]      ),
 	.start_loop          ( dipsw == 32'hffff_ffff ? 2'd0 : dipsw[25:24] ), // Start Loop, 0 = loop 1
+	.konami_on           ( dipsw != 32'hffff_ffff & ~dipsw[26] ), // Konami Code On (active-low, pre-write sentinel = Off)
+	.pause_btn           ( ~joystick1[8] | ~joystick2[8] ), // Pause on R (button 5), either pad
+	.paused              ( paused              ),
 	.service             ( service          ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
@@ -398,10 +409,10 @@ jtnemsis_gx400a_video u_video(
 
 jtnemsis_sound u_sound(
 	.clk              ( clk               ),
-	.cpu_cen          ( sndcpu_cen        ),
-	.cen_3p5          ( cen_3p5           ),
-	.cen_1p7          ( cen_1p7           ),
-	.audio_div_cen    ( audio_div_cen     ),
+	.cpu_cen          ( sndcpu_cen & ~paused ),
+	.cen_3p5          ( cen_3p5 & ~paused    ),
+	.cen_1p7          ( cen_1p7 & ~paused    ),
+	.audio_div_cen    ( audio_div_cen & ~paused ),
 
 	.rst              ( rst_int           ),
 	.main_db          ( sound_db          ),
@@ -428,10 +439,10 @@ jtnemsis_sound u_sound(
 	.wav2_data        ( wav2_data         ),
 	.wav2_vol_data    ( wav2_vol_data     ),
 
-	.ay7e             ( ay7e              ),
-	.ay8e             ( ay8e              ),
-	.wav1             ( wav1              ),
-	.wav2             ( wav2              ),
+	.ay7e             ( ay7e_raw          ),
+	.ay8e             ( ay8e_raw          ),
+	.wav1             ( wav1_raw          ),
+	.wav2             ( wav2_raw          ),
 	.rc33_en          ( rc33_en           ),
 	.rc47_en          ( rc47_en           ),
 	.debug_bus        ( debug_bus         ),

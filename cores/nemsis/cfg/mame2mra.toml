@@ -13,7 +13,13 @@ skip.setnames=[ "gradius" ]
  
 [buttons]
 names=[
-    { names="Power-Up,Shot,Missile,Shot+Missile", map="YBAX" },
+    # Syl hardware report 2026-12-22: with map="YBAX" the Shot/Missile
+    # labels (Shot on B, Missile on A in the Pocket presets) were inverted
+    # in game; Shot+Missile (X) and Power-Up (Y) were correct, and
+    # Salamander is correct. Swapping the Shot/Missile selectors
+    # (map="YABX", instance button_map 0xFF2103) routes B to Shot and
+    # A to Missile. Do not "fix" this back to YBAX from the labels alone.
+    { names="Power-Up,Shot,Missile,Shot+Missile", map="YABX" },
 ]
 
 [ROM]

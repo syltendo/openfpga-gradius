@@ -102,6 +102,9 @@ module jtnemsis_main
     input  [ 1:0] cab_1p,
     input  [23:0] dipsw,
     input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
+    input         konami_on,   // Konami Code setting (dipsw bit 26, active-low)
+    input         pause_btn,   // Pause button (R), pressed level, either pad
+    output        paused,      // button pause active (frozen game, image held)
     input         service,
     input         dip_pause,
 
@@ -427,6 +430,84 @@ wire [15:0] ram_din = loop_armed & d7_wr   ? { cpu_dout[15:8], loop_preset } :
                                              cpu_dout;
 wire [15:0] addon_din = ram_din;   // same substitution, JP addon RAM
 
+// --- Gradius Pocket addition (fork-only, not upstream) --------------------
+// Konami Code (see jtnemsis_konami.v): the core recognises
+// Up Up Down Down Left Right Left Right Shot Missile on the
+// Shot/Missile functions and applies Missile + 2 Options + Force
+// Field once per life. Gated to a running game: the in-game flag
+// at 0x60042 (JP 0x70042) is cleared in attract/demo and set from
+// game start through continue, so the sequence is inert there;
+// the Pocket menu (dip_pause low) and service mode also gate it.
+// The once-per-life allowance re-arms on a new game, on game over
+// (flag cleared) and when the game strips the power state at
+// death (CPU writes of 0 to the power byte 0x602b4 or the Option
+// count 0x600b4, JP +0x10000). A continue therefore gets a fresh
+// allowance with its fresh ship.
+wire flag_wr = ~lds_n &
+    ( (ram_wr & cpu_addr == 23'h30021) |
+      (addon_wr & cpu_addr == 23'h38021) );
+wire strip_wr = ~uds_n & cpu_dout[15:8] == 8'd0 &
+    ( (ram_wr   & (cpu_addr == 23'h3015a | cpu_addr == 23'h3005a)) |
+      (addon_wr & (cpu_addr == 23'h3815a | cpu_addr == 23'h3805a)) );
+reg ingame;
+always @(posedge clk) begin
+    if( rst )
+        ingame <= 1'b0;
+    else if( flag_wr )
+        ingame <= cpu_dout[7:0] != 8'd0;
+end
+// Button pause (R): same freeze mechanism as the Pocket menu
+// pause -- the vblank/IRQ gate below stops the game loop while
+// video timing keeps rendering the held frame (frozen image, not
+// black) and the sound clocks are gated in jtnemsis_game. Only
+// toggles during a game with the Pocket menu closed; opening the
+// menu while button-paused stacks both pauses and closing it
+// returns to the button pause until R is pressed again. Game
+// over / attract clears it, so it never carries into the next
+// game. While paused the Konami press window is suspended, so
+// the sequence can be entered calmly; death/continue cannot
+// happen while the game loop is frozen.
+reg paused_r;
+reg pause_btn_d;
+assign paused = paused_r;
+always @(posedge clk) begin
+    if( rst ) begin
+        paused_r    <= 1'b0;
+        pause_btn_d <= 1'b0;
+    end else begin
+        pause_btn_d <= pause_btn;
+        if( !ingame )
+            paused_r <= 1'b0;
+        else if( pause_btn & ~pause_btn_d & dip_pause & ~service )
+            paused_r <= ~paused_r;
+    end
+end
+wire konami_rearm = arm_wr | strip_wr |
+                    (flag_wr & cpu_dout[7:0] == 8'd0);
+wire konami_enable = konami_on & ingame & dip_pause &
+                     ~service & dipsw[18];  // bit 18 low = Service Mode
+wire        konami_inj_active;
+wire [14:0] konami_inj_addr;
+wire [ 7:0] konami_inj_data;
+wire        konami_inj_we;
+jtnemsis_konami u_konami(
+    .rst        ( rst               ),
+    .clk        ( clk               ),
+    .pxl_cen    ( pxl_cen           ),
+    .enable     ( konami_enable     ),
+    .hold_timer ( paused_r          ),
+    .rearm      ( konami_rearm      ),
+    .joystick1  ( joystick1         ),
+    .joystick2  ( joystick2         ),
+    .grant      ( jp_mode ? addon_cs_n : ram_cs_n ),
+    .ram_q      ( jp_mode ? addon_hi_dout : ram_hi_dout ),
+    .inj_active ( konami_inj_active ),
+    .inj_addr   ( konami_inj_addr   ),
+    .inj_data   ( konami_inj_data   ),
+    .inj_we     ( konami_inj_we     ),
+    .triggered  (                   )
+);
+
 assign input_mux_sel = cpu_addr[2:1];
 
 // The Nemesis board's optocouplers make its input ports active
@@ -629,12 +710,15 @@ always @(posedge clk) begin
         irq4_req <= 1'b1;
 end
 
+// Game loop runs only with the Pocket menu closed and the button
+// pause off; either pause gates the interrupts (frozen game).
+wire game_run = dip_pause & ~paused_r;
 always @(*) begin
-	if( irq4_req & dip_pause )
+	if( irq4_req & game_run )
 		ipl_n = 3'b011;
-	else if( ~u16f_d2 & dip_pause )
+	else if( ~u16f_d2 & game_run )
 		ipl_n = 3'b101;
-	else if( ~u16f_d1 & dip_pause )
+	else if( ~u16f_d1 & game_run )
 		ipl_n = 3'b110;
 	else
 		ipl_n = 3'b111;
@@ -786,9 +870,10 @@ jtframe_ram #( .AW(15) ) u_ram_lo(
 jtframe_ram #( .AW(15) ) u_ram_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( { jp_mode & cpu_addr[15], cpu_addr[14:1] } ),
-	.data   ( ram_din[15:8]                ),
-	.we     ( ram_hi_we ),
+	.addr   ( konami_inj_active & ~jp_mode ? konami_inj_addr
+	                                       : { jp_mode & cpu_addr[15], cpu_addr[14:1] } ),
+	.data   ( konami_inj_active & ~jp_mode ? konami_inj_data : ram_din[15:8] ),
+	.we     ( konami_inj_active & ~jp_mode ? konami_inj_we : ram_hi_we ),
 	.q      ( ram_hi_dout                  )
 );
 
@@ -805,9 +890,10 @@ jtframe_ram #( .AW(13) ) u_addon_lo(
 jtframe_ram #( .AW(13) ) u_addon_hi(
 	.clk    ( clk                        ),
 	.cen    ( 1'b1                         ),
-	.addr   ( cpu_addr[13:1]               ),
-	.data   ( addon_din[15:8]              ),
-	.we     ( addon_hi_we ),
+	.addr   ( konami_inj_active & jp_mode ? konami_inj_addr[12:0]
+	                                      : cpu_addr[13:1] ),
+	.data   ( konami_inj_active & jp_mode ? konami_inj_data : addon_din[15:8] ),
+	.we     ( konami_inj_active & jp_mode ? konami_inj_we : addon_hi_we ),
 	.q      ( addon_hi_dout                )
 );
 
