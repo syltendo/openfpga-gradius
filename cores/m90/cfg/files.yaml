@@ -1,6 +1,7 @@
 m90:
   - get:
     - jtm90_game.v
+    - jtm90_pause.v
     - jtm90_sdr_adapt.v
     - jtm90_smp_reader.v
     - jtm90_frac_cen.v

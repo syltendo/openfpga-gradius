@@ -10,11 +10,18 @@ mustbe.machines=[ "bbmanw", "dynablst" ]
 main=[ "bbmanw", "dynablst" ]
 
 [buttons]
-# Two buttons per player. Map string: with jtframe's Pocket button
+# Two game buttons per player plus Pause on R (button 3,
+# JTFRAME_BUTTONS=3; R never reaches the game, it toggles the
+# core's button pause). Map string: with jtframe's Pocket button
 # numbering, button 1 lands on the physical A button, as on the
-# Gradius and Quarth cores (nibble 1 -> physical A).
+# Gradius and Quarth cores (nibble 1 -> physical A), so Drop
+# Bomb is on B and Detonate on A.
+# Packaging note: the shipped input.json / Input presets declare
+# Pause after Coin/Start (id 4, Coin id 2, Start id 3 preserved
+# from v0.2.0 so docked pad 2 routing and saved remaps keep
+# their ids); a plain regen from this file would renumber them.
 names=[
-    { names="Drop Bomb,Detonate", map="BA" },
+    { names="Drop Bomb,Detonate,Pause", map="BAR" },
 ]
 
 [ROM]

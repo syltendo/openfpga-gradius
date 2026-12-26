@@ -74,17 +74,39 @@ always @(posedge clk) begin
         japan_layout <= (prog_data == 8'hd2);
 end
 
-assign red   = m90_r;
-assign green = m90_g;
-assign blue  = m90_b;
+// Button pause on R (button 3, JTFRAME_BUTTONS=3), every
+// version, either pad: same freeze as the Pocket menu pause
+// (pause_rq below gates the vblank interrupt and the sound
+// clocks) but the frozen image stays visible at 75% brightness
+// and the audio is muted; a second press resumes. R is ignored
+// while the Pocket menu is open, so the menu pause (plain
+// black, no JT logo) stacks on top and closing the menu
+// returns to the button pause. A reset clears it, so a
+// settings-change reboot boots running. See jtm90_pause.v.
+wire btn_paused;
+jtm90_pause u_pause(
+    .clk       ( clk                          ),
+    .rst       ( rst                          ),
+    .pause_btn ( ~joystick1[6] | ~joystick2[6] ),
+    .dip_pause ( dip_pause                    ),
+    .r_in      ( m90_r                        ),
+    .g_in      ( m90_g                        ),
+    .b_in      ( m90_b                        ),
+    .al_in     ( m90_al                       ),
+    .ar_in     ( m90_ar                       ),
+    .btn_paused( btn_paused                   ),
+    .r_out     ( red                          ),
+    .g_out     ( green                        ),
+    .b_out     ( blue                         ),
+    .al_out    ( fm_l                         ),
+    .ar_out    ( fm_r                         )
+);
 assign HS    = m90_hs;
 assign VS    = m90_vs;
 assign LHBL  = ~m90_hb;
 assign LVBL  = ~m90_vb;
 assign pxl_cen  = ce_pix;
 assign pxl2_cen = ce_pix2;
-assign fm_l  = m90_al;
-assign fm_r  = m90_ar;
 assign debug_view = 8'd0;
 
 // BRAM download adapter: routes PROM-tail writes in the BRAM ranges
@@ -193,8 +215,11 @@ wire [1:0] player_is   = (japan_layout && player_is_raw[1]) ?
                          2'd0 : player_is_raw;
 wire [1:0] pad2_slot   = (player_is == 2'd0) ? 2'd1 : 2'd0;
 
-wire [9:0] pad1_input = { 4'b0000, ~joystick1 };
-wire [9:0] pad2_input = { 4'b0000, ~joystick2 };
+// Only directions and the two game buttons reach the game:
+// joystick bit 6 is the Pause button and must never leak into
+// the slot inputs (m90.sv reads p1/p2_input[6] as a switch bit).
+wire [9:0] pad1_input = { 4'b0000, ~joystick1[5:0] };
+wire [9:0] pad2_input = { 4'b0000, ~joystick2[5:0] };
 reg  [9:0] slot_input [0:3];
 reg  [3:0] slot_coin;
 reg  [3:0] slot_start;
@@ -252,10 +277,12 @@ m90 u_m90 (
     .start_world    ( start_world   ),
     .japan_layout   ( japan_layout  ),
     // Pause while the Pocket menu is open (dip_pause is
-    // jtframe's active-low pause: low in menu). The m90 core's
-    // pause gates the CPU/sound clocks and restores the GA25
-    // scroll state, as on MiSTer.
-    .pause_rq       ( ~dip_pause    ),
+    // jtframe's active-low pause: low in menu) or while the
+    // R button pause is active. m90.sv gates the vblank
+    // interrupt with it (the full MiSTer pause path blew the
+    // Pocket fit) and pauses the sound; video timing keeps
+    // running so the frozen image stays on screen.
+    .pause_rq       ( ~dip_pause | btn_paused ),
     .cpu_paused     (               ),
     .cpu_turbo      ( 1'b0          ),
     .sdr_bg_addr    ( sdr_bg_addr_w ),
