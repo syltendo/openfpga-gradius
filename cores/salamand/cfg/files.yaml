@@ -4,6 +4,7 @@ salamand:
       - jtsala_turbo.v
       - jtsala_power_guard.v
       - jtsala_konami.v
+      - jtsala_autostart.v
       - jtsala_video_bram_if.v
       - jtsala_palram_if.v
       - jtsala_main.yaml
