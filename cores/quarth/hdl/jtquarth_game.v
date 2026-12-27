@@ -31,6 +31,32 @@ wire [ 3:0] start_stage = dipsw == 32'hffff_ffff ? 4'd0 : dipsw[27:24];
 wire [ 7:0] vid_r, vid_g, vid_b;
 wire [15:0] snd_l, snd_r;
 
+// Start Stage auto-start: changing Start Stage in the menu
+// reboots onto the original attract/title flow, so the core
+// then plays coin + Start 1P itself and lands directly in
+// the chosen stage (see jtquarth_autostart). The injected
+// inputs OR over the player's own, so manual coin/start
+// still work and simply end the sequence early. Only coin 1
+// and Start 1P are ever injected: the cooperation/versus
+// selection after a 2P start, player 2 join and continue
+// are untouched. LVBL is high during the visible frame, so
+// its falling edge is the frame tick.
+wire coin_inject, start_inject;
+reg  lvbl_d;
+always @(posedge clk) lvbl_d <= LVBL;
+
+jtquarth_autostart u_autostart(
+    .clk         ( clk          ),
+    .rst         ( rst          ),
+    .dip_pause   ( dip_pause    ),
+    .service     ( service      ),
+    .start_stage ( start_stage  ),
+    .frame_tick  ( lvbl_d & ~LVBL ),
+    .ingame      ( ingame       ),
+    .coin_inject ( coin_inject  ),
+    .start_inject( start_inject )
+);
+
 jtquarth_pause u_pause(
     .clk       ( clk                          ),
     .rst       ( rst                          ),
@@ -66,8 +92,8 @@ jtquarth_main u_main(
     .cpu_dout       ( cpu_dout      ),
     .cpu_we         ( cpu_we        ),
 
-    .cab_1p         ( cab_1p[1:0]   ),
-    .coin           ( coin[1:0]     ),
+    .cab_1p         ( {cab_1p[1], cab_1p[0] | start_inject} ),
+    .coin           ( {coin[1],   coin[0]   | coin_inject}  ),
     .service        ( service       ),
     .joystick1      ( joystick1[6:0] ),
     .joystick2      ( joystick2[6:0] ),
