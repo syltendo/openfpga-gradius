@@ -17,10 +17,17 @@ flow, attract included.
 Trigger: the stage/loop field (dipsw bits [26:22]) is
 compared between Pocket menu open and menu close, so a
 change made in the menu fires once when the menu closes,
-changing it back in the same session fires nothing, and a
-transient interact rewrite cannot fire it either. A change
-seen while the menu is already closed also fires (the
-shell reboot that comes with it is then waited out). The
+and changing it back in the same session fires nothing.
+A change seen while the menu is closed NEVER fires:
+PocketOS composes the DIP word variable by variable from
+all-ones at core load, so the field transits through
+11111 before settling, and the original closed-menu
+trigger read that boot transient as a stage change and
+started a game by itself half a second after the title
+(Syl, hardware, 2026-12-27). The baseline is only taken
+when the menu opens while the game is running (!rst),
+so a menu already open during load cannot arm it either.
+The
 sequence proper starts only once the reset has released
 and the menu is closed, freezes while the menu is open
 (injection off, frame count held), and restarts if the
@@ -84,22 +91,23 @@ module jtsala_autostart(
 );
     localparam IDLE = 2'd0, WAIT = 2'd1, RUN = 2'd2;
     reg [1:0] state      = IDLE;
-    reg [4:0] prev_field = 5'd0;
     reg [4:0] open_field = 5'd0;
+    reg       session_ok = 1'b0; // menu opened while running
     reg       menu_z     = 1'b0;
     reg [9:0] count      = 10'd0;  // frames since sequence start
     reg [6:0] phase      = 7'd0;   // count mod 90, cycle position
     reg [5:0] en_bad     = 6'd0;   // frames en low, menu closed
 
     wire menu_close = menu_z & ~menu_open;
-    wire trigger    = (menu_close & (stage_loop != open_field)) |
-                      (~menu_open & (stage_loop != prev_field));
+    wire trigger    = menu_close & session_ok &
+                      (stage_loop != open_field);
 
     always @(posedge clk) begin
-        prev_field <= stage_loop;
         menu_z     <= menu_open;
-        if( menu_open & ~menu_z )
+        if( menu_open & ~menu_z ) begin
             open_field <= stage_loop;
+            session_ok <= !rst;
+        end
         case( state )
             IDLE: begin
                 if( trigger ) begin
