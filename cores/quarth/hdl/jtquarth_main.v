@@ -158,9 +158,20 @@ end
 // min(7, base + stage), the played-game value. Music depends on
 // the area digit only, so area 0 needs no work.
 //
-// Arming is locked to a real game: the program sets $4080 to 1
-// for a real game and clears it for attract/demo, and writes the
-// difficulty rank to $40C2. A rising game flag arms both players;
+// Arming is locked to a real game: the program sets $4080 to
+// exactly 1 for a real game ($8EF5, both versions) and clears it
+// for attract/demo ($8BA1), and writes the difficulty rank to
+// $40C2. The exact value matters: the boot RAM test sweeps work
+// RAM $4000-$5FFF with 00/55/AA/FF and an incrementing pattern,
+// so $4080 sees 00, 55, AA, FF, 80 before the even video RAM
+// test (the "RAM G23" chip) writes its 00 pattern over the
+// counters $3884/$3894. Decoding any nonzero flag as a game
+// armed the substitution during that test, the counters landed
+// as stage<<4 instead of 00, and the readback reported
+// "RAM G23 BAD" whenever a nonzero Start Stage was selected
+// (stage 0 substituted 00 and passed). Only the exact 1 the
+// program writes for a real game arms; every other flag write
+// disarms. A rising game flag arms both players;
 // a speed init write (value = rank, or rank-1 in versus) re-arms
 // that player, which covers player 2 joining mid-game. Continue
 // and life loss never clear the counter, so they keep the current
@@ -205,12 +216,14 @@ always @(posedge clk) begin
         cnt2_wr_d <= cnt2_wr;
         if( rank_wr ) rank_r <= cpu_dout_raw[1:0];
         if( flag_wr ) begin
-            ingame_r <= cpu_dout_raw != 8'd0;
-            if( cpu_dout_raw != 8'd0 && !ingame_r ) begin
+            // Exact 1 only: the boot RAM test writes 55/AA/FF/80
+            // to $4080 (see above) and must never read as a game.
+            ingame_r <= cpu_dout_raw == 8'd1;
+            if( cpu_dout_raw == 8'd1 && !ingame_r ) begin
                 arm1 <= 1'b1;
                 arm2 <= 1'b1;
             end
-            if( cpu_dout_raw == 8'd0 ) begin
+            if( cpu_dout_raw != 8'd1 ) begin
                 arm1 <= 1'b0;
                 arm2 <= 1'b0;
             end
