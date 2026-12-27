@@ -15,7 +15,7 @@ Beyond the original board, I added a few comfort options I personally missed:
 - **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core.
 - **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
 - **Pause** on R — freezes the game on the held image with the sound muted; press R again to resume.
-- **Small Hitbox** — optional smaller ship hitbox (4x4 px instead of the original 16x16 px against enemies and their bullets; large objects keep their original size), like the modern re-releases. Off by default; terrain, capsule pickup and the Force Field keep their original size.
+- **Small Hitbox** — optional smaller ship hitbox (4x4 px instead of the original 16x16 px against enemies and their bullets; large objects such as Moai heads and boss barrier segments shrink from 24x24 to 16x16), like the modern re-releases. Off by default; terrain, capsule pickup and the Force Field keep their original size.
 - **Konami Code** — the arcade original never had it, so I taught the core to recognise it: Up Up Down Down Left Right Left Right Shot Missile gives Missile + 2 Options + Force Field, once per life, keeping your Double/Laser and Speed. It also works entered calmly while paused with R, and it can be turned off in Core Settings.
 
 ## Download
