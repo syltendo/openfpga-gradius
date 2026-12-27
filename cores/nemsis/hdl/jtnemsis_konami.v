@@ -47,7 +47,9 @@ module jtnemsis_konami(
     output [14:0] inj_addr,    // word index in the RAM
     output [ 7:0] inj_data,
     output        inj_we,
-    output reg    triggered    // one-cycle pulse, for tests/debug
+    output reg    triggered,   // one-cycle pulse, for tests/debug
+    output reg    snd_req      // one-cycle pulse: grant done, play
+                               // the power-up activation sound
 );
 
 // Pressed functions, either pad (alternating 2P: whoever is playing).
@@ -110,9 +112,11 @@ always @(posedge clk) begin
         opt_byte  <= 8'd0;
         presented <= 1'b0;
         triggered <= 1'b0;
+        snd_req   <= 1'b0;
     end else begin
         pressed_d <= pressed;
         triggered <= 1'b0;
+        snd_req   <= 1'b0;
 
         if( rearm )
             used <= 1'b0;
@@ -163,11 +167,156 @@ always @(posedge clk) begin
                                presented <= 1'b0;
                            end else
                                presented <= 1'b1;
-                S_WR_OPT:  state <= S_IDLE;
+                S_WR_OPT:  begin state <= S_IDLE; snd_req <= 1'b1; end
                 default:   ; // S_IDLE: detector may start the FSM this cycle
             endcase
         end else
             presented <= 1'b0;
+    end
+end
+
+endmodule
+
+/*
+
+Gradius Pocket addition (fork-only): Konami Code success sound.
+
+Syl chose the game's own power-up activation sound as the code
+confirmation, audible immediately even while button-paused, so
+the sequence can be entered calmly in pause and confirmed
+without resuming. The program plays that sound by enqueueing
+index 0x1e in its sound queue; the streamer then writes the
+single command byte 0x1e to the sound latch at 0x5c001 and
+toggles /SOUND_ON (latch at 0x5e004) to interrupt the Z80.
+Verified identical in Nemesis, Nemesis World and Gradius Japan
+(move.b #$1e,D7 before the enqueue jump in all three programs,
+and by 68000 simulation of a real power-up activation).
+
+This module replays exactly that latch sequence with byte 0x1e,
+so the Z80 driver plays its own power-up sound over the music,
+which keeps running in normal play. It only injects after the
+sound latch has been idle (/DATA and /SOUND_ON both high) for a
+sustained guard interval, so it can never interleave with the
+program streamer's own byte sequence (which runs once per
+frame and completes in a few CPU cycles); any program sound
+activity restarts the guard. While the Pocket menu is open the
+request is held, never injected under the menu.
+
+snd_window stays up for 40 frames from the injection: in button
+pause the game shell ungates the sound clocks and unmutes the
+outputs for that window only, so the confirmation is heard at
+once while the game image stays frozen and dimmed. The grant
+itself is immediate in pause too (the RAM injection does not
+need the game loop), and no second sound plays on resume: the
+request is consumed by the single injection. A code entered
+with the equipment already full still plays the sound, since
+the once-per-life allowance was spent and accepted.
+
+This file license is GNU GPLv3.
+*/
+
+module jtnemsis_konami_snd(
+    input         rst,
+    input         clk,
+    input         req,          // one-cycle pulse from jtnemsis_konami
+    input         menu_closed,  // Pocket menu closed (dip_pause)
+    input         frame_tick,   // one pulse per frame
+    input         data_n_in,    // program /DATA from address decode
+    input         sound_on_in,  // program /SOUND_ON latch output
+    output        data_n_out,
+    output        sound_on_out,
+    output        db_override,  // drive sound_db with 0x1e
+    output reg    snd_window    // unmute/ungate sound (button pause)
+);
+
+localparam [2:0] S_IDLE  = 3'd0,  // waiting for a request
+                 S_GUARD = 3'd1,  // latch idle guard interval
+                 S_DATA  = 3'd2,  // /DATA low, byte presented
+                 S_HOLD  = 3'd3,  // /DATA high again (byte latched)
+                 S_IRQLO = 3'd4,  // /SOUND_ON low
+                 S_IRQHI = 3'd5;  // /SOUND_ON high (rising edge = IRQ)
+reg [2:0]  state;
+reg [11:0] guard_cnt;   // idle cycles before injecting
+reg [5:0]  phase_cnt;   // cycles per injection phase
+reg [5:0]  window_cnt;  // frames left in the sound window
+reg        pending;
+
+wire latch_idle = data_n_in & sound_on_in;
+
+assign db_override  = state == S_DATA || state == S_HOLD;
+assign data_n_out   = state == S_DATA ? 1'b0 : data_n_in;
+assign sound_on_out = (state == S_IRQLO) ? 1'b0 :
+                      (state == S_IRQHI) ? 1'b1 : sound_on_in;
+
+always @(posedge clk) begin
+    if( rst ) begin
+        state      <= S_IDLE;
+        guard_cnt  <= 12'd0;
+        phase_cnt  <= 6'd0;
+        window_cnt <= 6'd0;
+        pending    <= 1'b0;
+        snd_window <= 1'b0;
+    end else begin
+        if( req )
+            pending <= 1'b1;
+
+        // Sound window: 40 frames from the injection start.
+        if( state == S_GUARD && guard_cnt == 12'd2047 && latch_idle
+                && menu_closed ) begin
+            snd_window <= 1'b1;
+            window_cnt <= 6'd40;
+        end else if( frame_tick && window_cnt != 6'd0 ) begin
+            window_cnt <= window_cnt - 6'd1;
+            if( window_cnt == 6'd1 )
+                snd_window <= 1'b0;
+        end
+
+        case( state )
+            S_IDLE: begin
+                guard_cnt <= 12'd0;
+                if( pending || req )
+                    state <= S_GUARD;
+            end
+            S_GUARD: begin
+                if( !menu_closed || !latch_idle )
+                    guard_cnt <= 12'd0;
+                else if( guard_cnt == 12'd2047 ) begin
+                    state     <= S_DATA;
+                    phase_cnt <= 6'd0;
+                    pending   <= 1'b0;
+                end else
+                    guard_cnt <= guard_cnt + 12'd1;
+            end
+            S_DATA: begin   // present 0x1e, /DATA low
+                phase_cnt <= phase_cnt + 6'd1;
+                if( phase_cnt == 6'd31 ) begin
+                    state     <= S_HOLD;
+                    phase_cnt <= 6'd0;
+                end
+            end
+            S_HOLD: begin   // /DATA high: byte latched on the edge
+                phase_cnt <= phase_cnt + 6'd1;
+                if( phase_cnt == 6'd31 ) begin
+                    state     <= S_IRQLO;
+                    phase_cnt <= 6'd0;
+                end
+            end
+            S_IRQLO: begin  // /SOUND_ON low, as the streamer does
+                phase_cnt <= phase_cnt + 6'd1;
+                if( phase_cnt == 6'd31 ) begin
+                    state     <= S_IRQHI;
+                    phase_cnt <= 6'd0;
+                end
+            end
+            S_IRQHI: begin  // rising edge interrupts the Z80
+                phase_cnt <= phase_cnt + 6'd1;
+                if( phase_cnt == 6'd31 ) begin
+                    state     <= S_IDLE;
+                    phase_cnt <= 6'd0;
+                end
+            end
+            default: state <= S_IDLE;
+        endcase
     end
 end
 

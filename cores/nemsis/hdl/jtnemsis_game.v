@@ -62,13 +62,19 @@ wire        snd_sram_we;
 
 wire        hflip, vflip;
 wire        paused;          // button pause (R) from jtnemsis_main
+wire        snd_window;      // Konami success sound window (pause exception)
+// Button pause mutes and gates the sound, except during the
+// Konami Code success-sound window: the power-up activation
+// sound must be heard immediately in pause to confirm the
+// entry, while the game image stays frozen and dimmed.
+wire        snd_mute = paused & ~snd_window;
 wire [ 9:0] ay7e_raw, ay8e_raw;
 wire [ 7:0] wav1_raw, wav2_raw;
 // Button pause: sound clocks gated (music held) and outputs muted.
-assign ay7e = paused ? 10'd0 : ay7e_raw;
-assign ay8e = paused ? 10'd0 : ay8e_raw;
-assign wav1 = paused ?  8'd0 : wav1_raw;
-assign wav2 = paused ?  8'd0 : wav2_raw;
+assign ay7e = snd_mute ? 10'd0 : ay7e_raw;
+assign ay8e = snd_mute ? 10'd0 : ay8e_raw;
+assign wav1 = snd_mute ?  8'd0 : wav1_raw;
+assign wav2 = snd_mute ?  8'd0 : wav2_raw;
 wire        inter_non, resolution_288_256;
 wire        chacs_n, objram_n, vcs2, vcs1, vzcs;
 wire        h1_n, h2, v256, vblank;
@@ -300,6 +306,7 @@ jtnemsis_main u_main(
 	.small_on            ( ~dipsw[27] ), // Small Hitbox On (active-low, Off default incl. pre-write sentinel)
 	.pause_btn           ( ~joystick1[8] | ~joystick2[8] ), // Pause on R (button 5), either pad
 	.paused              ( paused              ),
+	.snd_window          ( snd_window          ),
 	.service             ( service          ),
 	.dip_pause           ( dip_pause        ),
 	.debug_bus           ( debug_bus        ),
@@ -428,10 +435,10 @@ jtnemsis_gx400a_video u_video(
 
 jtnemsis_sound u_sound(
 	.clk              ( clk               ),
-	.cpu_cen          ( sndcpu_cen & ~paused ),
-	.cen_3p5          ( cen_3p5 & ~paused    ),
-	.cen_1p7          ( cen_1p7 & ~paused    ),
-	.audio_div_cen    ( audio_div_cen & ~paused ),
+	.cpu_cen          ( sndcpu_cen & ~snd_mute ),
+	.cen_3p5          ( cen_3p5 & ~snd_mute    ),
+	.cen_1p7          ( cen_1p7 & ~snd_mute    ),
+	.audio_div_cen    ( audio_div_cen & ~snd_mute ),
 
 	.rst              ( rst_int           ),
 	.main_db          ( sound_db          ),

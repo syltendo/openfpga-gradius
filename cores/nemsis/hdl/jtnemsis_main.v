@@ -106,6 +106,7 @@ module jtnemsis_main
     input         small_on,    // Small Hitbox setting (dipsw bit 27, active-low)
     input         pause_btn,   // Pause button (R), pressed level, either pad
     output        paused,      // button pause active (frozen game, image held)
+    output        snd_window,  // Konami success sound: unmute in pause
     input         service,
     input         dip_pause,
 
@@ -155,6 +156,7 @@ wire        prom_cs_n, ram_cs_n, chara, excs_n, pre_ram_cs_n,
             afe_n, input_mux_g_n, dip1_g_n, dip2_g_n,
             sram_cs_n, data_cs_n, test_g_n;
 wire        sram_lo_we, sram_hi_we, addon_cs_n, addon_lo_we, addon_hi_we;
+wire        data_n_dec;   // program /DATA before Konami sound override
 wire [ 7:0] addon_hi_dout, addon_lo_dout;
 wire        tail_sel;
 reg         reg_ram_cs;
@@ -225,9 +227,14 @@ assign rw_n         = rnw;
 assign video_addr = cpu_addr[15:1];
 assign video_dout = cpu_dout;
 
-// data output to sound
-assign sound_db     = cpu_dout[7:0];
-assign sound_on_n   = u13j_out[2];
+// data output to sound; the Konami success-sound injector
+// (jtnemsis_konami_snd, below) can override the latch sequence
+// with the power-up activation command byte 0x1e.
+wire        konami_snd_db_ovr;
+wire        konami_snd_data_n;
+wire        konami_snd_on_n;
+assign sound_db     = konami_snd_db_ovr ? 8'h1e : cpu_dout[7:0];
+assign sound_on_n   = konami_snd_on_n;
 
 assign u11k_mmr_cs = ~u11k_g_n;
 assign u13j_mmr_cs = ~u13j_g_n;
@@ -514,8 +521,33 @@ jtnemsis_konami u_konami(
     .inj_addr   ( konami_inj_addr   ),
     .inj_data   ( konami_inj_data   ),
     .inj_we     ( konami_inj_we     ),
-    .triggered  (                   )
+    .triggered  (                   ),
+    .snd_req    ( konami_snd_req    )
 );
+// Success sound: the game's own power-up activation sound
+// (command byte 0x1e), injected on the sound latch once the
+// grant completes, audible immediately even in button pause
+// through the snd_window unmute in the game shell. Held while
+// the Pocket menu is open; consumed by the single injection,
+// so nothing replays on resume.
+wire konami_snd_req;
+reg vblank_snd_d;
+always @(posedge clk)
+    vblank_snd_d <= vblank;
+jtnemsis_konami_snd u_konami_snd(
+    .rst          ( rst              ),
+    .clk          ( clk              ),
+    .req          ( konami_snd_req   ),
+    .menu_closed  ( dip_pause        ),
+    .frame_tick   ( vblank & ~vblank_snd_d ),
+    .data_n_in    ( data_n_dec       ),
+    .sound_on_in  ( u13j_out[2]      ),
+    .data_n_out   ( konami_snd_data_n ),
+    .sound_on_out ( konami_snd_on_n  ),
+    .db_override  ( konami_snd_db_ovr ),
+    .snd_window   ( snd_window       )
+);
+assign data_n = konami_snd_data_n;
 
 // Start Stage / Loop auto-start (see jtnemsis_autostart.v):
 // changing Start Stage or Start Loop reboots the game and the
@@ -849,7 +881,7 @@ jtnemsis_68k_addr_dec u_addr_dec(
 	.color_ram      ( color_ram      ),
 	.u11k_g_n       ( u11k_g_n       ),
 	.u13j_g_n       ( u13j_g_n       ),
-	.data_n         ( data_n         ),
+	.data_n         ( data_n_dec     ),
 	.afe_n          ( afe_n          ),
 	.input_mux_g_n  ( input_mux_g_n  ),
 	.dip1_g_n       ( dip1_g_n       ),
@@ -1001,6 +1033,7 @@ assign sram2_q_lo    = 8'd0;
 assign sound_on_n   = 1'b1;
 assign data_n       = 1'b1;
 assign sound_db     = 8'd0;
+assign snd_window   = 1'b0;
 assign pal_cpu_addr = 11'd0;
 assign pal_cpu_din  = 16'd0;
 assign pal_cpu_we   = 2'b00;
