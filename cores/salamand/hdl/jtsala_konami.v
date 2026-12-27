@@ -25,8 +25,13 @@ program's own bar: for each item it writes the bar cursor byte
 through a borrowed work-RAM port on CPU-idle cycles, then holds
 the Power-up input for three frames so the grant handler runs
 exactly as if the player had selected the item. Items: Missile
-(skipped if already owned), Option up to a total of 2 (earned
-Options beyond that are kept), Force Field (refreshing an active
+(skipped if already owned), Option twice more, accumulating on
+top of the Options already earned up to the program maximum of
+4 total (68000 sim 2026-12-27: natural Option grants take the
+shared count 0x800ae 0-1-2-3-4, a further grant is a no-op and
+the count never drops; so 0/1/2 earned gain 2, 3 gains 1 to
+reach 4, 4 gains none, existing Options are never lost),
+Force Field (refreshing an active
 shield is what the program does on a repeat grant). Cursor bits
 differ per ship because the bar order does: Vic Viper Missile
 0x02 / Option 0x10 / Force 0x20, Lord British Missile 0x01 /
@@ -157,6 +162,14 @@ function [1:0] first_item(input tgt_b, input [7:0] own_a,
     end
 endfunction
 
+// Option grants to run: +2 accumulating, capped at the program
+// maximum of 4 total Options (see header). Never negative, so
+// earned Options are never removed.
+function [1:0] opt_grants_for(input [7:0] count);
+    opt_grants_for = count >= 8'd4 ? 2'd0 :
+                     count == 8'd3 ? 2'd1 : 2'd2;
+endfunction
+
 always @(posedge clk) begin
     if( rst ) begin
         pressed_a_d <= 8'd0;
@@ -217,10 +230,9 @@ always @(posedge clk) begin
                     step_a <= 4'd0;
                     used_a <= 1'b1;
                     target_b <= 1'b0;
-                    opt_grants <= opt_count >= 8'd2 ? 2'd0 :
-                                  2'd2 - opt_count[1:0];
+                    opt_grants <= opt_grants_for(opt_count);
                     item <= first_item(1'b0, owned_a, owned_b,
-                        opt_count >= 8'd2 ? 2'd0 : 2'd2 - opt_count[1:0]);
+                        opt_grants_for(opt_count));
                     state <= S_WRITE;
                     triggered <= 1'b1;
                     grant_sounded <= hold_timer;
@@ -249,10 +261,9 @@ always @(posedge clk) begin
                     step_b <= 4'd0;
                     used_b <= 1'b1;
                     target_b <= 1'b1;
-                    opt_grants <= opt_count >= 8'd2 ? 2'd0 :
-                                  2'd2 - opt_count[1:0];
+                    opt_grants <= opt_grants_for(opt_count);
                     item <= first_item(1'b1, owned_a, owned_b,
-                        opt_count >= 8'd2 ? 2'd0 : 2'd2 - opt_count[1:0]);
+                        opt_grants_for(opt_count));
                     state <= S_WRITE;
                     triggered <= 1'b1;
                     grant_sounded <= hold_timer;
