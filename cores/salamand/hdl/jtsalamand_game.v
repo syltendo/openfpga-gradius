@@ -83,7 +83,7 @@ assign st_dout = status_data;
 // Diagnostic forcing removed 2026-12-17: the fault was downstream in
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
-wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'h7817_42ff : dipsw;
+wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'hf817_42ff : dipsw;
 // Fast setting (Core Settings, interact id 21): spare DIP bit 21,
 // ACTIVE-HIGH -- 1 = On (CPU at 1.75x, see jtsala_gx400_cen),
 // 0 = Off (stock timing). Active-high so every existing default
@@ -111,19 +111,26 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // word from all-ones -- can never swap by accident; the
 // pre-write default word above carries bit 27 = 1 for the same
 // reason, and bit 28 = 1 so Turbo (below) is Off pre-write.
-// Small Hitbox (interact id 26, dipsw[29]), ACTIVE-LOW:
-// 1 = Off (stock ship half-size 4/5), 0 = On (1/1 at spawn,
-// substitution in jtsala_main). Active-low so an uncovered
-// bit can never shrink the hitbox by accident; default word
-// above carries bit 29 = 1.
-// dipsw[30]=Konami Code (interact id 27, Life Force (Japan)
-// preset only), ACTIVE-LOW: 1=Off, 0=On, so an uncovered bit
-// (every other version's preset, pre-write default above,
-// which carries bits 29 and 30 = 1) means Off for both.
-// Bit 31 remains unused.
-wire        small_hitbox = ~dipsw_eff[29];
+// Hitbox (interact id 26, dipsw[31] + dipsw[29]), both
+// ACTIVE-LOW, three choices reusing the Small Hitbox id so
+// saved values migrate by index (Off -> Normal, On -> Small):
+// Normal = bits 31/29 = 1/1 (stock ship half-size 4/5),
+// Small = 1/0 (1/1 at spawn, substitution in jtsala_main),
+// Invincible = 0/1 (ship flag bit 6 held clear in
+// jtsala_main, the program's own respawn protection, so
+// enemies, bullets, large objects/boss and terrain cannot
+// kill either ship; capsule and Force Field untouched).
+// Active-low so an uncovered bit can never shrink the
+// hitbox or grant invincibility by accident; the pre-write
+// default word above carries bits 31 and 29 = 1 (Normal).
+// dipsw[30]=Konami Code (interact id 27, Life Force (JP,
+// power meter) preset only), ACTIVE-LOW: 1=Off, 0=On, so an
+// uncovered bit (every other version's preset, pre-write
+// default above, which carries bit 30 = 1) means Off.
+wire        invincible  = ~dipsw_eff[31];
+wire        small_hitbox = ~dipsw_eff[29] & dipsw_eff[31];
 wire        ship_swap   = ~dipsw_eff[27];
-reg  [31:0] dipsw_prev = 32'h7817_42ff;
+reg  [31:0] dipsw_prev = 32'hf817_42ff;
 // Start Stage/Loop bits are excluded from dip_changed: the
 // selection is only read at the next game start, so it must not
 // add a warm-reset stretch of its own. Note the Pocket shell
@@ -503,6 +510,7 @@ jtsala_main u_main(
 	.start_stage         ( start_stage       ),
 	.start_loop          ( start_loop        ),
 	.small_hitbox        ( small_hitbox      ),
+	.invincible          ( invincible        ),
 	.dip_pause           ( game_run         ),
 	.in_game             ( in_game          ),
 	.rearm_a             ( rearm_a          ),

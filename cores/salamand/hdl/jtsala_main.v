@@ -91,7 +91,8 @@ module jtsala_main
     input  [23:0] dipsw,        // [7:0]=DIPSW1 (SW1), [15:8]=DIPSW2 (SW2)
     input  [ 2:0] start_stage,  // Start Stage select: 0 = stage 1 .. 5 = stage 6
     input  [ 1:0] start_loop,   // Start Loop select:  0 = loop 1 .. 3 = loop 4
-    input         small_hitbox, // Small Hitbox: 1 = ship half-size 1/1 (stock 4/5)
+    input         small_hitbox, // Hitbox=Small: 1 = ship half-size 1/1 (stock 4/5)
+    input         invincible,   // Hitbox=Invincible: 1 = ship flag bit 6 held clear in game
     input         dip_pause,
     // Konami Code (Life Force (Japan) only, jtsala_konami in the
     // shell): game state tracking + borrowed work-RAM high lane.
@@ -439,7 +440,7 @@ end
 wire [2:0] start_stage_clamped = start_stage > 3'd5 ? 3'd0 : start_stage;
 wire stage_sub = stage_armed & stage_wr;
 wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
-// Small Hitbox (interact id 26, dipsw[29] active-low in shell):
+// Hitbox=Small (interact id 26, dipsw[29] active-low in shell):
 // at ship spawn the program writes half-size word $0405 to
 // $80516 (P1) / $80546 (P2), same in all five versions
 // (sim-verified 2026-12-22). Substitute $0101 while a game is
@@ -458,7 +459,31 @@ wire ship_size_wr = workram_wr & ~uds_n & ~lds_n &
                     cpu_dout == 16'h0405 &
                     (cpu_addr == 23'h4028b | cpu_addr == 23'h402a3);
 wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
-wire [15:0] ram_din = hitbox_sub ? 16'h0101 :
+// Hitbox=Invincible (interact id 26, dipsw[31] active-low in
+// shell): the ship object flag byte ($80500 P1 / $80530 P2)
+// bit 6 is the program's own respawn protection -- alive
+// flags are $47/$57, entry/respawn flags $07/$17 with bit 6
+// clear until the respawn timer sets it. Both death gates
+// check that bit (68000 sim, all five versions): the
+// ship-vs-grid collision (enemies, bullets, large objects /
+// boss parts) only writes the $66 death flag when bit 6 is
+// set, and the alive ship handler only calls the terrain
+// routine when bit 6 is set. Clearing bit 6 of every CPU
+// write to the two ship flag bytes while a game is running
+// (same hitbox_armed window as Small: new game to game over,
+// attract/demo and Service Mode untouched) therefore keeps
+// both ships in respawn protection for the whole game, coop
+// included. Capsule pickup is a separate proximity routine
+// and the Force Field grant/shield state do not read the
+// bit, so both stay intact; the target of a would-be hit is
+// not consumed either. The low lane (ship state byte) is
+// preserved as written.
+wire ship_flag_wr = workram_wr & ~uds_n &
+                    (cpu_addr == 23'h40280 | cpu_addr == 23'h40298);
+wire invincible_sub = invincible & hitbox_armed & ship_flag_wr;
+wire [15:0] ram_din = invincible_sub ? { cpu_dout[15:8] & 8'hbf,
+                                         cpu_dout[7:0] } :
+                      hitbox_sub ? 16'h0101 :
                       loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
                       stage_sub ? { 5'b0, start_stage_clamped, cpu_dout[7:0] } :
                                   cpu_dout;
