@@ -32,7 +32,29 @@ differ per ship because the bar order does: Vic Viper Missile
 0x02 / Option 0x10 / Force 0x20, Lord British Missile 0x01 /
 Option 0x04 / Force 0x20. If the code is entered during the
 button pause, the grant sequence runs on resume, when the program
-can process it.
+can process it, and the whole grant FSM freezes while paused so
+a pause mid-grant cannot make the program miss an item.
+
+Success sound (Syl, 2026-12-27, same choice as Gradius): the
+game's own power-up activation sound confirms the code, audible
+immediately even in button pause. In normal play the program
+already plays that sound itself for every granted item (voice
+naming the item, then the activation sound), so nothing is
+injected there. In pause the program is frozen and cannot, so
+jtsala_konami_snd below replays the activation command once at
+acceptance, through a 40-frame audio window in the shell, and
+the program's own activation sounds are filtered out of the
+resumed grant (suppress_55) so the confirmation is heard exactly
+once, while the item voices still announce the equipment on
+resume. A code entered with the equipment already full still
+sounds, since the once-per-life allowance was spent and accepted
+(the Force Field refresh grant still runs). Program evidence
+(68000 sim of real activations, Life Force Japan): each item
+activation enqueues a per-item voice index, then the grant
+dispatcher at $69f8 tail-jumps to $4724, which enqueues index
+$1a; the streamer table entry $1a is the single command byte
+$55, written to the sound latch at $c0001 with a rising edge on
+outlatch bit 3 (SNDINT) to interrupt the Z80.
 
 This file license is GNU GPLv3.
 You can read the whole license file at http://www.gnu.org/licenses/
@@ -63,7 +85,12 @@ module jtsala_konami(
     output        inj_we,
     output        power_a,     // forced Power-up input, player 1
     output        power_b,     // forced Power-up input, player 2
-    output reg    triggered    // one-cycle pulse, for tests/debug
+    output reg    triggered,   // one-cycle pulse, for tests/debug
+    output reg    snd_req,     // one-cycle pulse: play the power-up
+                               // activation sound now (pause only;
+                               // in play the program plays it)
+    output        suppress_55  // filter the program's activation
+                               // sounds from the resumed grant
 );
 
 // Pressed functions per pad. joy bits (active low): 3 up, 2 down,
@@ -102,6 +129,11 @@ reg [1:0] item;
 reg [2:0] frames;
 reg       target_b;    // 0 = player 1 ship, 1 = player 2 ship
 reg [1:0] opt_grants;  // Option grants still to run
+reg       hold_d;
+reg       grant_sounded; // activation sound heard for this grant
+reg       suppress_r;
+reg [2:0] suppress_tail; // running frames of filtering after grant
+assign suppress_55 = suppress_r;
 
 wire [7:0] cursor_val = item == 2'd0 ? (target_b ? 8'h01 : 8'h02) :
                         item == 2'd3 ? 8'h20 :
@@ -138,10 +170,39 @@ always @(posedge clk) begin
         target_b <= 1'b0;
         opt_grants <= 2'd0;
         triggered <= 1'b0;
+        snd_req <= 1'b0;
+        hold_d <= 1'b0;
+        grant_sounded <= 1'b0;
+        suppress_r <= 1'b0;
+        suppress_tail <= 3'd0;
     end else begin
         pressed_a_d <= pressed_a;
         pressed_b_d <= pressed_b;
         triggered <= 1'b0;
+        snd_req <= 1'b0;
+        hold_d <= hold_timer;
+
+        // Pause engaged after acceptance but before the program
+        // could sound the first item: confirm now, in pause, and
+        // filter the resumed grant's activation sounds.
+        if( hold_timer & ~hold_d & state != S_IDLE & !grant_sounded ) begin
+            snd_req <= 1'b1;
+            grant_sounded <= 1'b1;
+            suppress_r <= 1'b1;
+            suppress_tail <= 3'd0;
+        end
+
+        // Filtering outlives the grant by a few running frames:
+        // the streamer sends one queued byte per frame, so the
+        // last item's activation byte can trail the FSM. Frames
+        // only count while running, since the queue is frozen
+        // in pause along with the program.
+        if( suppress_r & state == S_IDLE & frame_tick & !hold_timer ) begin
+            if( suppress_tail == 3'd0 )
+                suppress_r <= 1'b0;
+            else
+                suppress_tail <= suppress_tail - 3'd1;
+        end
 
         if( rearm_a ) used_a <= 1'b0;
         if( rearm_b ) used_b <= 1'b0;
@@ -162,6 +223,10 @@ always @(posedge clk) begin
                         opt_count >= 8'd2 ? 2'd0 : 2'd2 - opt_count[1:0]);
                     state <= S_WRITE;
                     triggered <= 1'b1;
+                    grant_sounded <= hold_timer;
+                    suppress_r <= hold_timer;
+                    suppress_tail <= 3'd0;
+                    if( hold_timer ) snd_req <= 1'b1;
                 end else
                     step_a <= step_a + 4'd1;
             end else if( edge_a == 8'b0000_1000 )
@@ -190,6 +255,10 @@ always @(posedge clk) begin
                         opt_count >= 8'd2 ? 2'd0 : 2'd2 - opt_count[1:0]);
                     state <= S_WRITE;
                     triggered <= 1'b1;
+                    grant_sounded <= hold_timer;
+                    suppress_r <= hold_timer;
+                    suppress_tail <= 3'd0;
+                    if( hold_timer ) snd_req <= 1'b1;
                 end else
                     step_b <= step_b + 4'd1;
             end else if( edge_b == 8'b0000_1000 )
@@ -203,20 +272,27 @@ always @(posedge clk) begin
                 timer_b <= timer_b + 22'd1;
         end
 
-        // --- grant FSM (waits out the button pause) ---
+        // --- grant FSM (frozen whole while button-paused, so a
+        // pause mid-grant holds Power-up asserted and the program
+        // still processes the item on resume) ---
         case( state )
             S_WRITE: if( inj_active ) begin
                         state <= S_POWER;
                         frames <= 3'd0;
                      end
-            S_POWER: if( frame_tick ) begin
+            S_POWER: if( frame_tick & !hold_timer ) begin
                         if( frames == 3'd2 ) begin
                             state <= S_GAP;
                             frames <= 3'd0;
+                            // Three running frames with Power-up
+                            // held: the program granted the item
+                            // and played its activation sound
+                            // (filtered if already confirmed).
+                            grant_sounded <= 1'b1;
                         end else
                             frames <= frames + 3'd1;
                      end
-            S_GAP:   if( frame_tick ) begin
+            S_GAP:   if( frame_tick & !hold_timer ) begin
                         if( frames == 3'd2 ) begin
                             frames <= 3'd0;
                             if( item == 2'd0 ) begin
@@ -231,12 +307,173 @@ always @(posedge clk) begin
                                     item <= 2'd3;
                                     state <= S_WRITE;
                                 end
-                            end else
+                            end else begin
                                 state <= S_IDLE;
+                                if( suppress_r )
+                                    suppress_tail <= 3'd4;
+                            end
                         end else
                             frames <= frames + 3'd1;
                      end
             default: ;
+        endcase
+    end
+end
+
+endmodule
+
+/*
+
+Konami Code success-sound injector (fork-only, Life Force (Japan)
+only in practice: requests only come from jtsala_konami above).
+
+Replays the program's own power-up activation command on the
+sound link between jtsala_main and jtsala_sound: command byte
+$55 presented on sndcode (the latch the Z80 reads live at its
+$A000 window, so the byte is held, not just pulsed) with a
+rising edge on sndint (outlatch bit 3), exactly as the program
+streamer does once per queued byte. Verified by 68000
+simulation of real activations: voice byte first, then $55,
+one byte per frame, SNDINT up then down within the frame.
+
+The request is only injected after the link has been quiet
+(SNDINT low, sndcode unchanged) for a sustained guard interval,
+so it can never interleave with the program streamer's byte
+sequence; any program sound activity restarts the guard. While
+the Pocket menu is open the request is held, never injected
+under the menu. The byte stays presented for at least 8192
+master clocks (about 167 us, ample for the Z80 to take the
+interrupt and read the latch) and until the program next
+streams a byte or the 40-frame sound window ends, whichever
+comes first; a program byte streamed after that minimum is
+passed through with its own SNDINT edge, except activation
+bytes ($55) while suppress_55 filters the resumed grant, whose
+edges are swallowed so the confirmation is not doubled. Item
+voices and every other command pass untouched, and with no
+request pending the link is fully transparent, so the other
+four versions are unchanged.
+
+snd_window stays up for 40 frames from the injection: in button
+pause the game shell ungates the sound clocks and unmutes the
+outputs for that window only, so the confirmation is heard at
+once while the game image stays frozen and dimmed. The request
+is consumed by the single injection, so nothing replays on
+resume.
+
+This file license is GNU GPLv3.
+*/
+
+module jtsala_konami_snd(
+    input         rst,
+    input         clk,
+    input         req,          // one-cycle pulse from jtsala_konami
+    input         menu_closed,  // Pocket menu closed (dip_pause)
+    input         frame_tick,   // one pulse per frame
+    input         suppress_55,  // swallow program $55 edges
+    input  [ 7:0] sndcode_in,   // program sound latch (level)
+    input         sndint_in,    // program SNDINT level
+    output [ 7:0] sndcode_out,
+    output        sndint_out,
+    output reg    snd_window    // unmute/ungate sound (button pause)
+);
+
+localparam [1:0] S_IDLE  = 2'd0,  // waiting for a request
+                 S_GUARD = 2'd1,  // link quiet guard interval
+                 S_PULSE = 2'd2;  // present $55, pulse SNDINT
+reg [1:0]  state;
+reg [11:0] guard_cnt;   // quiet cycles before injecting
+reg [6:0]  phase_cnt;   // cycles per injection phase
+reg [5:0]  window_cnt;  // frames left in the sound window
+reg [12:0] hold_cnt;    // cycles $55 has been presented
+reg        pending;
+reg        override_r;  // presenting $55 on sndcode_out
+reg        int_r;       // injected SNDINT level
+reg [7:0]  code_d;
+reg        int_d;
+
+wire code_changed = sndcode_in != code_d;
+wire int_rising   = sndint_in & ~int_d;
+wire link_quiet   = !sndint_in & !code_changed;
+wire hold_done    = hold_cnt >= 13'd8191;
+
+assign sndcode_out = override_r ? 8'h55 : sndcode_in;
+assign sndint_out  = override_r ? int_r :
+                     (suppress_55 & sndcode_in == 8'h55) ? 1'b0 :
+                     sndint_in;
+
+always @(posedge clk) begin
+    if( rst ) begin
+        state      <= S_IDLE;
+        guard_cnt  <= 12'd0;
+        phase_cnt  <= 7'd0;
+        window_cnt <= 6'd0;
+        hold_cnt   <= 13'd0;
+        pending    <= 1'b0;
+        override_r <= 1'b0;
+        int_r      <= 1'b0;
+        snd_window <= 1'b0;
+        code_d     <= 8'd0;
+        int_d      <= 1'b0;
+    end else begin
+        code_d <= sndcode_in;
+        int_d  <= sndint_in;
+        if( req )
+            pending <= 1'b1;
+
+        // Sound window: 40 frames from the injection start.
+        if( state == S_GUARD && guard_cnt == 12'd2047 && link_quiet
+                && menu_closed ) begin
+            snd_window <= 1'b1;
+            window_cnt <= 6'd40;
+        end else if( frame_tick && window_cnt != 6'd0 ) begin
+            window_cnt <= window_cnt - 6'd1;
+            if( window_cnt == 6'd1 ) begin
+                snd_window <= 1'b0;
+                override_r <= 1'b0;
+                int_r      <= 1'b0;
+            end
+        end
+
+        // Release the presented byte once the Z80 has had ample
+        // time to read it and the program streams again, so the
+        // program's own command goes through with its edge
+        // (or is swallowed as a filtered $55, above).
+        if( override_r && state == S_IDLE && hold_done &&
+                (code_changed || int_rising) )
+            override_r <= 1'b0;
+        if( override_r && !hold_done )
+            hold_cnt <= hold_cnt + 13'd1;
+
+        case( state )
+            S_IDLE: begin
+                guard_cnt <= 12'd0;
+                if( pending || req )
+                    state <= S_GUARD;
+            end
+            S_GUARD: begin
+                if( !menu_closed || !link_quiet )
+                    guard_cnt <= 12'd0;
+                else if( guard_cnt == 12'd2047 ) begin
+                    state      <= S_PULSE;
+                    phase_cnt  <= 7'd0;
+                    hold_cnt   <= 13'd0;
+                    override_r <= 1'b1;
+                    int_r      <= 1'b0;
+                    pending    <= 1'b0;
+                end else
+                    guard_cnt <= guard_cnt + 12'd1;
+            end
+            S_PULSE: begin  // $55 presented, SNDINT low, then the
+                            // rising edge interrupts the Z80
+                phase_cnt <= phase_cnt + 7'd1;
+                if( phase_cnt == 7'd31 )
+                    int_r <= 1'b1;
+                else if( phase_cnt == 7'd95 ) begin
+                    int_r <= 1'b0;
+                    state <= S_IDLE;
+                end
+            end
+            default: state <= S_IDLE;
         endcase
     end
 end

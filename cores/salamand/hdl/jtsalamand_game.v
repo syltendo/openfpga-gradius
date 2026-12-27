@@ -246,20 +246,30 @@ always @(posedge clk) begin
     end
 end
 wire        game_run = dip_pause & ~paused_r;
+wire        snd_window;      // Konami success sound window (pause exception)
+// Button pause mutes and gates the sound, except during the
+// Konami Code success-sound window: the power-up activation
+// sound must be heard immediately in pause to confirm the
+// entry, while the game image stays frozen and dimmed.
+wire        snd_mute = paused_r & ~snd_window;
 wire signed [15:0] ym_l_raw, ym_r_raw;
 wire signed [10:0] pcm_l_raw, pcm_r_raw;
 wire signed [ 9:0] vlm_raw;
-assign ym_l  = paused_r ? 16'sd0 : ym_l_raw;
-assign ym_r  = paused_r ? 16'sd0 : ym_r_raw;
-assign pcm_l = paused_r ? 11'sd0 : pcm_l_raw;
-assign pcm_r = paused_r ? 11'sd0 : pcm_r_raw;
-assign vlm   = paused_r ? 10'sd0 : vlm_raw;
+assign ym_l  = snd_mute ? 16'sd0 : ym_l_raw;
+assign ym_r  = snd_mute ? 16'sd0 : ym_r_raw;
+assign pcm_l = snd_mute ? 11'sd0 : pcm_l_raw;
+assign pcm_r = snd_mute ? 11'sd0 : pcm_r_raw;
+assign vlm   = snd_mute ? 10'sd0 : vlm_raw;
 
 // Konami Code, Life Force (Japan) only (btn3 layout + setting):
 // detector/grant FSM in jtsala_konami, state tracking and the
 // borrowed RAM port in jtsala_main. The press window is suspended
 // while button-paused so the code can be entered calmly; the
-// grant sequence then runs on resume.
+// grant sequence then runs on resume, confirmed immediately in
+// pause by the game's own power-up activation sound, injected
+// on the sound link by jtsala_konami_snd below (in normal play
+// the program plays that sound itself for every granted item,
+// so nothing is injected there).
 wire        konami_on = btn3 & ~dipsw_eff[30];
 wire        rearm_a, rearm_b;
 wire [ 7:0] owned_a, owned_b, opt_count;
@@ -267,6 +277,9 @@ wire        inj_grant, inj_active, inj_we;
 wire [13:0] inj_addr;
 wire [ 7:0] inj_data;
 wire        konami_power_a, konami_power_b;
+wire        konami_snd_req, konami_suppress_55;
+wire [ 7:0] main_sndcode;
+wire        main_sndint;
 
 // Coin/start exactly as the working Nemesis core wires them (active-low
 // shell lines inverted into the active-high IN0 byte): coin[0]/coin[1]
@@ -427,7 +440,26 @@ jtsala_konami u_konami(
 	.inj_we     ( inj_we     ),
 	.power_a    ( konami_power_a ),
 	.power_b    ( konami_power_b ),
-	.triggered  (            )
+	.triggered  (            ),
+	.snd_req    ( konami_snd_req    ),
+	.suppress_55( konami_suppress_55 )
+);
+
+// Success sound on the main->sound link: transparent unless a
+// pause confirmation is injected or the resumed grant's own
+// activation bytes are being filtered (see jtsala_konami.v).
+jtsala_konami_snd u_konami_snd(
+	.rst         ( rst_int            ),
+	.clk         ( clk                ),
+	.req         ( konami_snd_req     ),
+	.menu_closed ( dip_pause          ),
+	.frame_tick  ( frame_tick         ),
+	.suppress_55 ( konami_suppress_55 ),
+	.sndcode_in  ( main_sndcode       ),
+	.sndint_in   ( main_sndint        ),
+	.sndcode_out ( sndcode            ),
+	.sndint_out  ( sndint             ),
+	.snd_window  ( snd_window         )
 );
 
 // ---------------------------------------------------------------------------
@@ -467,8 +499,8 @@ jtsala_main u_main(
 	.ioctl_din           ( ioctl_din        ),
 	`endif
 
-	.sndcode             ( sndcode          ),
-	.sndint              ( sndint           ),
+	.sndcode             ( main_sndcode     ),
+	.sndint              ( main_sndint      ),
 
 	.video_addr          ( video_addr       ),
 	.video_din           ( video_dout       ),
@@ -634,9 +666,9 @@ jtsala_gx400a_video u_video(
 jtsala_sound u_sound(
 	.clk              ( clk               ),
 	.rst              ( rst_int           ),
-	.cen_3p5          ( cen_3p5 & ~paused_r  ),
-	.cen_1p7          ( cen_1p7 & ~paused_r  ),
-	.cpu_cen          ( sndcpu_cen & ~paused_r ),
+	.cen_3p5          ( cen_3p5 & ~snd_mute  ),
+	.cen_1p7          ( cen_1p7 & ~snd_mute  ),
+	.cpu_cen          ( sndcpu_cen & ~snd_mute ),
 
 	.sndcode          ( sndcode           ),
 	.sndint           ( sndint            ),
