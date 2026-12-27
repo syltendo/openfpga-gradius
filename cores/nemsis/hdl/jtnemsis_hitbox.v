@@ -15,10 +15,10 @@ ship: a 16x16 px window centred at (ship_x+10, ship_y), verified
 pixel by pixel in 68000 simulation in all three versions.
 
 Small Hitbox substitutes the immediate words on the CPU data bus
-while a game is running: 0x800 -> 0x200 and 0x1000 -> 0x400
-(4x4 px window, same centre, matching the tiny core shown by
-Gradius Origins Easy Mode), and 0xc00 -> 0x800 and
-0x1800 -> 0x1000 for the large object pool (16x16 px window,
+while a game is running: 0x800 -> 0x400 and 0x1000 -> 0x800
+(8x8 px window, same centre; Syl hardware-tested 4x4 on
+2026-12-27 and found it too easy), and 0xc00 -> 0xa00 and
+0x1800 -> 0x1400 for the large object pool (20x20 px window,
 same centre; Syl's call 2026-12-27 after identifying the pool
 as the Moai heads, multi-sprite enemies and Big Core barrier
 segments). The
@@ -100,13 +100,13 @@ always @(*) begin
         if( jp_mode ) begin
             case( cpu_addr )
                 23'h0f8ce, 23'h0f939:
-                    if( din_raw == 16'h0800 ) begin hit = 1'b1; sub = 16'h0200; end
+                    if( din_raw == 16'h0800 ) begin hit = 1'b1; sub = 16'h0400; end
                 23'h0f8d0, 23'h0f93b:
-                    if( din_raw == 16'h1000 ) begin hit = 1'b1; sub = 16'h0400; end
+                    if( din_raw == 16'h1000 ) begin hit = 1'b1; sub = 16'h0800; end
                 23'h0f8f6:
-                    if( din_raw == 16'h0c00 ) begin hit = 1'b1; sub = 16'h0800; end
+                    if( din_raw == 16'h0c00 ) begin hit = 1'b1; sub = 16'h0a00; end
                 23'h0f8f9:
-                    if( din_raw == 16'h1800 ) begin hit = 1'b1; sub = 16'h1000; end
+                    if( din_raw == 16'h1800 ) begin hit = 1'b1; sub = 16'h1400; end
                 default: ;
             endcase
         end else begin
@@ -115,14 +115,14 @@ always @(*) begin
                 23'h07c90, 23'h07cfb,
                 // Nemesis (World): same three pairs
                 23'h07b3c, 23'h07ba7:
-                    if( din_raw == 16'h0800 ) begin hit = 1'b1; sub = 16'h0200; end
+                    if( din_raw == 16'h0800 ) begin hit = 1'b1; sub = 16'h0400; end
                 23'h07c92, 23'h07cfd,
                 23'h07b3e, 23'h07ba9:
-                    if( din_raw == 16'h1000 ) begin hit = 1'b1; sub = 16'h0400; end
+                    if( din_raw == 16'h1000 ) begin hit = 1'b1; sub = 16'h0800; end
                 23'h07cb8, 23'h07b64:
-                    if( din_raw == 16'h0c00 ) begin hit = 1'b1; sub = 16'h0800; end
+                    if( din_raw == 16'h0c00 ) begin hit = 1'b1; sub = 16'h0a00; end
                 23'h07cbb, 23'h07b67:
-                    if( din_raw == 16'h1800 ) begin hit = 1'b1; sub = 16'h1000; end
+                    if( din_raw == 16'h1800 ) begin hit = 1'b1; sub = 16'h1400; end
                 default: ;
             endcase
         end
