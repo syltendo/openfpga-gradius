@@ -12,10 +12,10 @@ Beyond the original board, I added a few comfort options I personally missed:
 
 - **Shot+Missile combo** on X, so one button fires both. B is Shot, A is Missile, Y is Power-Up.
 - **Turbo Shot+Missile** — optional autofire (about 12 shots a second) for Shot, Missile and the X combo. Off by default.
-- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game and goes straight into the chosen stage and loop, with the credit and Start pressed for you; launching the core normally keeps the original title and attract mode.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game to the original title and attract mode; insert a credit and press Start yourself, and the new game begins at the chosen stage and loop.
 - **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
 - **Pause** on R — freezes the game on the held image with the sound muted; press R again to resume.
-- **Small Hitbox** — optional smaller ship hitbox (4x4 px instead of the original 16x16 px against enemies and their bullets; large objects such as Moai heads and boss barrier segments shrink from 24x24 to 16x16), like the modern re-releases. Off by default; terrain, capsule pickup and the Force Field keep their original size.
+- **Small Hitbox** — optional smaller ship hitbox (8x8 px instead of the original 16x16 px against enemies and their bullets; large objects such as Moai heads and boss barrier segments shrink from 24x24 to 20x20), like the modern re-releases. Off by default; terrain, capsule pickup and the Force Field keep their original size.
 - **Konami Code** — the arcade original never had it, so I taught the core to recognise it: Up Up Down Down Left Right Left Right Shot Missile gives Missile + 2 Options + Force Field, once per life, keeping your Double/Laser and Speed. It also works entered calmly while paused with R, and it can be turned off in Core Settings.
 
 ## Download
@@ -25,15 +25,17 @@ Grab the latest zip from the [Releases](https://github.com/syltendo/openfpga-gra
 ## Install
 
 1. Unzip at the root of your Pocket SD card.
-2. Build your ROMs from your own MAME sets with the mra tool. The .mra files are in `Assets/gradius/syltendo.gradius`, next to the game entries (the Alternatives have theirs in its `_alternatives` folder): `nemesis.rom`, `nemesisuk.rom` for Nemesis (World), and `gradius.rom` for Gradius (Japan).
+2. Build your ROMs from your own MAME sets with the mra tool. The .mra files are in `Assets/gradius/syltendo.gradius`, next to the game entries (the Alternatives have theirs in its `_alternatives` folder): `nemesis.rom` for Nemesis (US), `nemesisuk.rom` for Nemesis (World), and `gradius.rom` for Gradius (JP).
 3. Place the .rom files in `Assets/gradius/common`.
 
 No ROMs are included in this repo or in the release zip.
 
 ## Versions
 
-- **Nemesis (ROM version)** in the main menu.
-- **Nemesis (World, ROM version)** and **Gradius (Japan, ROM version)** under Alternatives.
+- **Nemesis (US)** in the main menu.
+- **Nemesis (World)** and **Gradius (JP)** under Alternatives.
+
+All three are the ROM versions.
 
 The Japanese version runs on different hardware (a GX400 board with an addon board and a BIOS that loads the game into RAM), so expect a loading countdown of about 20 seconds when it starts, like on the original board. The core detects which board to emulate from the ROM you load — nothing to configure.
 
@@ -51,10 +53,10 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 
 - **Turbo Shot+Missile** — optional autofire (~12 Hz) for Shot, Missile and the X combo. Off by default.
 - **Fast Mode** — just under Difficulty. Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
-- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core. Changing either one goes straight into the game at the chosen stage and loop, credit and Start included; the Japanese version still shows its original loading countdown first, then starts by itself.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game to the original title and attract mode, and the chosen stage and loop apply when you insert a credit and press Start; the Japanese version keeps its original loading countdown.
 - **Small Hitbox** — Off by default. On shrinks the ship hitbox against enemies and their bullets; it applies from the next spawn or respawn, and the attract demo keeps the original size.
 - **Konami Code** — On by default; Off removes the cheat entirely.
-- Coin A / Coin B, Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.
+- Coinage (one coin price for both coin slots), Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.
 
 Settings are per version, not global. The reload entry is called **Load Game**, and the Home screen is plain black. Changing a setting restarts the game, like flipping a DIP switch on the real board.
 
