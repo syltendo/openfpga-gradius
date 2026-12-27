@@ -218,7 +218,6 @@ jtsala_gx400_cen u_cen(
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
-wire        inj_coin, inj_start; // stage-select bypass, below
 wire       btn3    = ~dipsw_eff[20]; // DIPSW3[4]: 0 = 3-button layout (Life Force JP)
 
 // Button pause on R (button 5, JTFRAME_BUTTONS=5), every version,
@@ -308,9 +307,8 @@ wire       coin_a  = ship_swap ? coin[1]   : coin[0];
 wire       coin_b  = ship_swap ? coin[0]   : coin[1];
 wire       start_a = ship_swap ? cab_1p[1] : cab_1p[0];
 wire       start_b = ship_swap ? cab_1p[0] : cab_1p[1];
-assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b,
-               ~start_a | inj_start, ~service,
-               ~coin_b, ~coin_a | inj_coin };
+assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, ~service,
+               ~coin_b, ~coin_a };
 // Turbo Shot+Missile (Core Settings, dipsw[28] active-low:
 // 1=Off, 0=On): while On, a held Shot and/or Missile is pulsed
 // one video frame in five (60.606 / 5 = 12.12 Hz) instead of
@@ -396,27 +394,10 @@ assign in2 = { 1'b0,
                btn3 ? (power_b | konami_power_b) : shot_b,
                ~joy_b[2], ~joy_b[3], ~joy_b[0], ~joy_b[1] };
 
-// Stage-select bypass (jtsala_autostart): changing Start Stage
-// or Start Loop reboots via the shell reset, then this plays
-// coin+start for logical player 1 (after the Player 1 is pad
-// swap above, ORed into in0) so the chosen stage arrives
-// directly, with no warning/title wait and no manual credit.
-// Automatic, no menu setting; cold boot and ordinary changes
-// keep the original flow. Never injects in Service Mode, the
-// sequence freezes while the Pocket menu is open, and it ends
-// when main reports a real new-game init (started).
-wire        started;
-jtsala_autostart u_autostart(
-	.clk        ( clk                        ),
-	.rst        ( rst_int                    ),
-	.en         ( dipsw_eff[18] & service    ),
-	.stage_loop ( {start_loop, start_stage}  ),
-	.frame_tick ( frame_tick                 ),
-	.menu_open  ( ~dip_pause                 ),
-	.started    ( started                    ),
-	.inj_coin   ( inj_coin                   ),
-	.inj_start  ( inj_start                  )
-);
+// No stage-select bypass (Syl, 2026-12-27: remove the fabricated
+// bypass everywhere, keep Start Stage): changing Start Stage/Loop
+// reboots to the original title/attract, coin and Start are manual,
+// the chosen stage applies at game start.
 
 jtsala_konami u_konami(
 	.rst        ( rst_int    ),
@@ -524,7 +505,6 @@ jtsala_main u_main(
 	.small_hitbox        ( small_hitbox      ),
 	.dip_pause           ( game_run         ),
 	.in_game             ( in_game          ),
-	.started             ( started          ),
 	.rearm_a             ( rearm_a          ),
 	.rearm_b             ( rearm_b          ),
 	.owned_a             ( owned_a          ),

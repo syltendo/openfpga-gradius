@@ -96,7 +96,6 @@ module jtsala_main
     // Konami Code (Life Force (Japan) only, jtsala_konami in the
     // shell): game state tracking + borrowed work-RAM high lane.
     output        in_game,
-    output        started,      // new-game init done (autostart end)
     output        rearm_a,
     output        rearm_b,
     output [ 7:0] owned_a,
@@ -474,8 +473,6 @@ wire [15:0] ram_din = hitbox_sub ? 16'h0101 :
 // re-arm both. The grant FSM borrows the RAM high lane only
 // while the CPU is not accessing the work RAM.
 reg        in_game_r;
-reg        started_r;
-assign started = started_r;
 reg [ 7:0] owned_a_r, owned_b_r, opt_count_r;
 assign in_game   = in_game_r;
 assign owned_a   = owned_a_r;
@@ -492,22 +489,12 @@ assign rearm_b = arm_wr | disarm_wr |
 always @(posedge clk) begin
     if( rst ) begin
         in_game_r   <= 1'b0;
-        started_r   <= 1'b0;
         owned_a_r   <= 8'd0;
         owned_b_r   <= 8'd0;
         opt_count_r <= 8'd0;
     end else begin
         if( arm_wr )    in_game_r <= 1'b1;
         if( disarm_wr ) in_game_r <= 1'b0;
-        // started: the armed stage/loop substitution ran to
-        // completion, i.e. a real new game is initialising.
-        // The boot RAM test's marching patterns cannot produce
-        // this (arm, then clr.b stage, then clr.b loop, in
-        // order), unlike in_game, which the patterns toggle --
-        // so this is the signal jtsala_autostart ends on.
-        if( disarm_wr ) started_r <= 1'b0;
-        else if( stage_armed & stage_done & loop_wr )
-            started_r <= 1'b1;
         if( owned_a_wr ) owned_a_r <= cpu_dout[7:0];
         if( owned_b_wr ) owned_b_r <= cpu_dout[7:0];
         if( opt_wr )     opt_count_r <= cpu_dout[15:8];
@@ -664,7 +651,6 @@ assign pal_cpu_din  = 16'd0;
 assign pal_cpu_we   = 2'b00;
 assign st_dout      = 8'd0;
 assign in_game      = 1'b0;
-assign started      = 1'b0;
 assign rearm_a      = 1'b0;
 assign rearm_b      = 1'b0;
 assign owned_a      = 8'd0;
