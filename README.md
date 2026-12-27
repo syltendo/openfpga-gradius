@@ -12,7 +12,7 @@ Beyond the original board, I added a few comfort options I personally missed:
 
 - **Shot+Missile combo** on X, so one button fires both. B is Shot, A is Missile, Y is Power-Up.
 - **Turbo Shot+Missile** — optional autofire (about 12 shots a second) for Shot, Missile and the X combo. Off by default.
-- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game and goes straight into the chosen stage and loop, with the credit and Start pressed for you; launching the core normally keeps the original title and attract mode.
 - **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
 - **Pause** on R — freezes the game on the held image with the sound muted; press R again to resume.
 - **Small Hitbox** — optional smaller ship hitbox (4x4 px instead of the original 16x16 px against enemies and their bullets; large objects such as Moai heads and boss barrier segments shrink from 24x24 to 16x16), like the modern re-releases. Off by default; terrain, capsule pickup and the Force Field keep their original size.
@@ -51,7 +51,7 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 
 - **Turbo Shot+Missile** — optional autofire (~12 Hz) for Shot, Missile and the X combo. Off by default.
 - **Fast Mode** — just under Difficulty. Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
-- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core.
+- **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core. Changing either one goes straight into the game at the chosen stage and loop, credit and Start included; the Japanese version still shows its original loading countdown first, then starts by itself.
 - **Small Hitbox** — Off by default. On shrinks the ship hitbox against enemies and their bullets; it applies from the next spawn or respawn, and the attract demo keeps the original size.
 - **Konami Code** — On by default; Off removes the cheat entirely.
 - Coin A / Coin B, Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.

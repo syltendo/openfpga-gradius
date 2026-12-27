@@ -243,7 +243,14 @@ assign u13j_mmr_cs = ~u13j_g_n;
 // ** [PS2401-4] @ 2E, 2F, 2G, 2H, 2J **
 // ** 8-Bit DIP Switch                **
 // ** [DIP] @ 5G                      **
-assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] };
+// Start Stage / Loop auto-start injection (jtnemsis_autostart,
+// instantiated below): coin and cab_1p are active low, so the
+// injected pulses pull Coin A / Start 1P down over the player's
+// own inputs. Coin B and Start 2P are never touched.
+wire        inject_coin, inject_start;
+wire [1:0]  coin_eff = coin   & ~{ 1'b0, inject_coin  };
+wire [1:0]  cab_eff  = cab_1p & ~{ 1'b0, inject_start };
+assign input_mux_a = { 3'b0, ~cab_eff[1], ~cab_eff[0], ~service, ~coin_eff[1], ~coin_eff[0] };
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
 // Optional turbo (autofire) for Fire and Bomb together, toggled by spare
 // DIP bit 19, exposed as a Core Setting on Pocket through the Interact
@@ -508,6 +515,34 @@ jtnemsis_konami u_konami(
     .inj_data   ( konami_inj_data   ),
     .inj_we     ( konami_inj_we     ),
     .triggered  (                   )
+);
+
+// Start Stage / Loop auto-start (see jtnemsis_autostart.v):
+// changing Start Stage or Start Loop reboots the game and the
+// sequence then pulses Coin A and Start 1P through the normal
+// input path until the program starts a game at the chosen
+// stage/loop, so there is no boot/title wait and no manual
+// credit. Cold boot and ordinary setting changes keep the
+// original flow, Service Mode is never bypassed, and the
+// sequence freezes while the Pocket menu is open. It ends on
+// the same in-game flag write that arms the stage substitution
+// (arm_wr), so attract/demo and the boot RAM test patterns in
+// that byte cannot end it early, and player 2 join/continue
+// afterwards are untouched.
+reg vblank_as_d;
+always @(posedge clk)
+    vblank_as_d <= vblank;
+jtnemsis_autostart u_autostart(
+    .clk          ( clk                              ),
+    .rst          ( rst                              ),
+    .stage_loop   ( { start_stage, start_loop }      ),
+    .frame_tick   ( vblank & ~vblank_as_d            ),
+    .menu_open    ( ~dip_pause | paused_r            ),
+    .en           ( dipsw[18] & ~service             ),
+    .game_started ( arm_wr                           ),
+    .inject_coin  ( inject_coin                      ),
+    .inject_start ( inject_start                     ),
+    .active       (                                  )
 );
 
 // Small Hitbox (see jtnemsis_hitbox.v): substitutes the ship
