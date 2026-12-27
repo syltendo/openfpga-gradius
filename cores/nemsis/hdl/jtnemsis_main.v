@@ -494,14 +494,14 @@ always @(posedge clk) begin
         pause_btn_d <= pause_btn;
         if( !ingame )
             paused_r <= 1'b0;
-        else if( pause_btn & ~pause_btn_d & dip_pause & ~service )
+        else if( pause_btn & ~pause_btn_d & dip_pause & service )
             paused_r <= ~paused_r;
     end
 end
 wire konami_rearm = arm_wr | strip_wr |
                     (flag_wr & cpu_dout[7:0] == 8'd0);
 wire konami_enable = konami_on & ingame & dip_pause &
-                     ~service & dipsw[18];  // bit 18 low = Service Mode
+                     service & dipsw[18];  // service is active-low (idle 1); bit 18 low = Service Mode
 wire        konami_inj_active;
 wire [14:0] konami_inj_addr;
 wire [ 7:0] konami_inj_data;
@@ -570,7 +570,7 @@ jtnemsis_autostart u_autostart(
     .stage_loop   ( { start_stage, start_loop }      ),
     .frame_tick   ( vblank & ~vblank_as_d            ),
     .menu_open    ( ~dip_pause | paused_r            ),
-    .en           ( dipsw[18] & ~service             ),
+    .en           ( dipsw[18] & service              ), // service active-low, idle 1
     .game_started ( arm_wr                           ),
     .inject_coin  ( inject_coin                      ),
     .inject_start ( inject_start                     ),
