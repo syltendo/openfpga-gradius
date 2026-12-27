@@ -103,7 +103,8 @@ module jtnemsis_main
     input  [23:0] dipsw,
     input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
     input         konami_on,   // Konami Code setting (dipsw bit 26, active-low)
-    input         small_on,    // Small Hitbox setting (dipsw bit 27, active-low)
+    input         small_on,    // Hitbox=Small (dipsw bit 27, active-low)
+    input         inv_on,      // Hitbox=Invincible (dipsw bit 28, active-low)
     input         pause_btn,   // Pause button (R), pressed level, either pad
     output        paused,      // button pause active (frozen game, image held)
     output        snd_window,  // Konami success sound: unmute in pause
@@ -553,12 +554,15 @@ jtnemsis_konami_snd u_konami_snd(
 );
 assign data_n = konami_snd_data_n;
 
-// Small Hitbox (see jtnemsis_hitbox.v): substitutes the ship
-// collision window immediates on the CPU data bus while a game
-// is running, latched at new-game and at each spawn/respawn
-// (ship state byte 0x60800, JP 0x70800, written with 1), so
-// attract/demo and the boot ROM checksum stay stock and a
-// mid-life toggle applies at the next respawn.
+// Hitbox Normal/Small/Invincible (see jtnemsis_hitbox.v):
+// substitutes ship collision window immediates (Small) or
+// death-branch words (Invincible) on the CPU data bus while a
+// game is running. Small is latched at new-game and at each
+// spawn/respawn (ship state byte 0x60800, JP 0x70800, written
+// with 1), so a mid-life toggle applies at the next respawn;
+// Invincible follows the setting at once in game so it can
+// always be left. Attract/demo and the boot ROM checksum
+// stay stock either way.
 wire spawn_wr = ~uds_n & cpu_dout[15:8] == 8'd1 &
     ( (ram_wr   & cpu_addr == 23'h30400) |
       (addon_wr & cpu_addr == 23'h38400) );
@@ -566,6 +570,7 @@ jtnemsis_hitbox u_hitbox(
     .rst           ( rst                             ),
     .clk           ( clk                             ),
     .small_on      ( small_on                        ),
+    .inv_on        ( inv_on                          ),
     .jp_mode       ( jp_mode                         ),
     .arm_wr        ( arm_wr                          ),
     .flag_clear_wr ( flag_wr & cpu_dout[7:0] == 8'd0 ),
@@ -574,7 +579,8 @@ jtnemsis_hitbox u_hitbox(
     .cpu_addr      ( cpu_addr                        ),
     .din_raw       ( cpu_din_raw                     ),
     .din           ( cpu_din                         ),
-    .small_active  (                                 )
+    .small_active  (                                 ),
+    .inv_active    (                                 )
 );
 
 assign input_mux_sel = cpu_addr[2:1];
