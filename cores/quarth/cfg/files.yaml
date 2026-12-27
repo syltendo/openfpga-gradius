@@ -2,7 +2,6 @@ quarth:
   - get:
     - jtquarth_game.v
     - jtquarth_pause.v
-    - jtquarth_autostart.v
     - jtquarth_main.v
     - jtquarth_video.v
     - jtquarth_colmix.v
