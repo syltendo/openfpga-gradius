@@ -56,7 +56,7 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 - **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game to the original title and attract mode, and the chosen stage and loop apply when you insert a credit and press Start; the Japanese version keeps its original loading countdown.
 - **Hitbox** — Normal (default), Small or Invincible. Small shrinks the ship hitbox against enemies and their bullets and applies from the next spawn or respawn; Invincible applies right away in game, in both directions. The attract demo always keeps the original behaviour.
 - **Konami Code** — On by default; Off removes the cheat entirely.
-- Coinage (one coin price for both coin slots), Difficulty, Lives, Bonus Life, Demo Sounds, Cabinet, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches.
+- Coinage (one coin price for both coin slots), Difficulty, Lives, Bonus Life, Demo Sounds, Flip Screen, Upright Controls and Service Mode — the arcade DIP switches. The cabinet is fixed to Upright, so there is no Cabinet setting.
 
 Settings are per version, not global. The reload entry is called **Load Game**, and the Home screen is plain black. Changing a setting restarts the game, like flipping a DIP switch on the real board.
 

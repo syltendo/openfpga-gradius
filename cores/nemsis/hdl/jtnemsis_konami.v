@@ -4,8 +4,10 @@ Gradius Pocket addition (fork-only, not upstream): Konami Code.
 
 The arcade program has no Konami code (it was created for the NES
 port), so the core recognises the sequence on the pad and applies
-the NES effect itself: Missile + 2 Options + Force Field, keeping
-the current Double/Laser choice and Speed. Sequence, on the
+the NES effect itself, adapted to the arcade program: Missile +
+2 more Options (accumulating up to the program maximum of 4, so
+3 Options become 4 and 4 stay 4) + Force Field, keeping the
+current Double/Laser choice and Speed. Sequence, on the
 Shot/Missile FUNCTIONS (after PocketOS remap, so a saved remap
 keeps working): Up Up Down Down Left Right Left Right Shot Missile,
 each press within half a second of the previous one, any wrong
@@ -23,10 +25,14 @@ sounded and granted no armament). So the core drives the
 program's own power meter, exactly as Life Force (Japan) does:
 it first reads the record bytes through a borrowed RAM port on
 CPU-idle cycles to skip what is already owned (Missile bit 1,
-Force Field bit 5, Options up to a total of 2, earned Options
-beyond that kept), saves the player's meter selection at
-0x602ac (JP 0x702ac), then for each item writes the meter index
-(2 Missile, 5 Option, 6 Force Field; identical layout in
+Force Field bit 5) and to count the Options already owned: the
+grant always adds 2 Options, capped at the program maximum of 4
+(68000 sim of the US and World programs driving the meter Option
+slot repeatedly: the count stops at 4; the Japan handler is the
+same code by pattern), so existing Options are never lost and
+never duplicated past the cap. It saves the player's meter
+selection at 0x602ac (JP 0x702ac), then for each item writes
+the meter index (2 Missile, 5 Option, 6 Force Field; identical layout in
 Nemesis US, Nemesis World and Gradius JP) and holds the Power-up
 input for three frames so the grant handler runs as if the
 player had selected the item, with three released frames between
@@ -148,8 +154,12 @@ assign inj_we     = inj_active &
                     (state == S_WRITE || state == S_RESTORE);
 assign power_out  = state == S_POWER & !hold_timer & enable;
 
-// Items still to grant after the current one, from the record read.
-wire [1:0] opt_needed = opt_byte >= 8'd2 ? 2'd0 : 2'd2 - opt_byte[1:0];
+// Option grants to run, from the record read: always add 2,
+// capped at the program maximum of 4 Options (0->2, 1->3, 2->4,
+// 3->4, 4->4). A count above the maximum (never produced by the
+// program) grants none and loses none.
+wire [1:0] opt_needed = opt_byte >= 8'd4 ? 2'd0 :
+                        opt_byte == 8'd3 ? 2'd1 : 2'd2;
 reg [7:0] opt_byte;
 
 always @(posedge clk) begin

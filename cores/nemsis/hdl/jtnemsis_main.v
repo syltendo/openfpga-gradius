@@ -102,6 +102,7 @@ module jtnemsis_main
     input  [ 1:0] cab_1p,
     input  [23:0] dipsw,
     input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
+    input         turbo_missile_on, // Weapon Assist Missile (dipsw bit 29, active-low)
     input         konami_on,   // Konami Code setting (dipsw bit 26, active-low)
     input         small_on,    // Hitbox=Small (dipsw bit 27, active-low)
     input         inv_on,      // Hitbox=Invincible (dipsw bit 28, active-low)
@@ -253,12 +254,16 @@ assign u13j_mmr_cs = ~u13j_g_n;
 // ** [DIP] @ 5G                      **
 assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0] };
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
-// Optional turbo (autofire) for Fire and Bomb together, toggled by spare
-// DIP bit 19, exposed as a Core Setting on Pocket through the Interact
-// presets. The DIP word defaults to all-ones, so the bit is active-low:
-// 0 = turbo on, 1 = turbo off (the default). 3-button configuration:
-// no 4th button is declared, the input path is otherwise the stock one.
-wire turbo = ~dipsw[19];
+// Weapon Assist (autofire), exposed as a Core Setting on Pocket
+// through the Interact presets: Off / Turbo Shot / Turbo Missile /
+// Both. Spare DIP bit 19 (the old Turbo Shot+Missile bit) enables
+// Shot autofire and spare bit 29 enables Missile autofire; both
+// are active-low, so the all-ones DIP word (power-on sentinel and
+// the Off default) disables both, and the old saved Turbo On state
+// (bit 19 low) migrates to Both by also pulling bit 29 low in the
+// presets. The Power-Up button is never pulsed by this gate.
+wire turbo_shot    = ~dipsw[19];
+wire turbo_missile = turbo_missile_on; // dipsw bit 29, decoded in the shell
 
 reg  [18:0] turbo_cnt;
 always @(posedge clk) begin
@@ -269,19 +274,22 @@ always @(posedge clk) begin
 end
 wire turbo_pulse = turbo_cnt[18];   // ~11.7 Hz square wave at 6.144 MHz cen
 
-// Fire+Bomb combo on the 4th button (X): merges into the raw inputs
-// (active-low: forces the bit to 0 = pressed), then the turbo gate
-// applies uniformly, so X autofires too when turbo is on.
+// Shot+Missile combo on the 4th button (X): merges into the raw
+// inputs (active-low: forces the bit to 0 = pressed), then each
+// weapon's Weapon Assist gate applies to its own input, so X
+// autofires Shot, Missile, both or neither exactly as the
+// individual buttons do in the selected mode; a weapon without
+// assist stays held continuously while X is held.
 wire combo1 = ~joystick1[7];
 wire combo2 = ~joystick2[7];
 wire fire_raw1 = joystick1[5] & ~combo1;
 wire bomb_raw1 = joystick1[6] & ~combo1;
 wire fire_raw2 = joystick2[5] & ~combo2;
 wire bomb_raw2 = joystick2[6] & ~combo2;
-wire fire1 = turbo ? ( fire_raw1 | ~turbo_pulse ) : fire_raw1;
-wire bomb1 = turbo ? ( bomb_raw1 | ~turbo_pulse ) : bomb_raw1;
-wire fire2 = turbo ? ( fire_raw2 | ~turbo_pulse ) : fire_raw2;
-wire bomb2 = turbo ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
+wire fire1 = turbo_shot    ? ( fire_raw1 | ~turbo_pulse ) : fire_raw1;
+wire bomb1 = turbo_missile ? ( bomb_raw1 | ~turbo_pulse ) : bomb_raw1;
+wire fire2 = turbo_shot    ? ( fire_raw2 | ~turbo_pulse ) : fire_raw2;
+wire bomb2 = turbo_missile ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
 
 wire konami_power; // forced Power-up during a Konami grant (below)
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4] | konami_power, ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
@@ -295,7 +303,7 @@ assign input_mux_d = dipsw[23:16] | 8'hf0;
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
 // Start Stage selection, exposed as a Core Setting on Pocket through
 // the Interact presets, encoded in spare DIP bits 20-22 (active-low,
-// like Turbo Fire: 111 = stage 1, the power-on default, down to
+// like Weapon Assist: 111 = stage 1, the power-on default, down to
 // 001 = stage 7).
 //
 // The game tracks progress as an "area" index at work RAM 0x602cc
@@ -444,8 +452,9 @@ wire [15:0] addon_din = ram_din;   // same substitution, JP addon RAM
 // --- Gradius Pocket addition (fork-only, not upstream) --------------------
 // Konami Code (see jtnemsis_konami.v): the core recognises
 // Up Up Down Down Left Right Left Right Shot Missile on the
-// Shot/Missile functions and applies Missile + 2 Options + Force
-// Field once per life. Gated to a running game: the in-game flag
+// Shot/Missile functions and applies Missile + 2 more Options
+// (up to the program maximum of 4) + Force Field once per life.
+// Gated to a running game: the in-game flag
 // at 0x60042 (JP 0x70042) is cleared in attract/demo and set from
 // game start through continue, so the sequence is inert there;
 // the Pocket menu (dip_pause low) and service mode also gate it.
@@ -734,7 +743,7 @@ end
 // ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
 // ** [LS153] @ 16E                                   **
 // --- Gradius Pocket addition: Fast setting ---------------------------
-// Spare DIP bit 23, active-low like Turbo Fire / Start Stage:
+// Spare DIP bit 23, active-low like Weapon Assist / Start Stage:
 // 1 = Off (power-on default, stock timing), 0 = On.
 // On = CPU at 1.625x (see jtnemsis_gx400_cen, wired in the game
 // shell from the same bit) plus zero-wait DTACK for the RAM/IO region

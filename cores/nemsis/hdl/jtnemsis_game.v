@@ -305,6 +305,7 @@ jtnemsis_main u_main(
 	.konami_on           ( dipsw != 32'hffff_ffff & ~dipsw[26] ), // Konami Code On (active-low, pre-write sentinel = Off)
 	.small_on            ( ~dipsw[27] ), // Hitbox=Small (active-low, Normal default incl. pre-write sentinel)
 	.inv_on              ( ~dipsw[28] ), // Hitbox=Invincible (active-low, Normal default incl. pre-write sentinel)
+	.turbo_missile_on    ( ~dipsw[29] ), // Weapon Assist Missile (active-low, Off default incl. pre-write sentinel)
 	.pause_btn           ( ~joystick1[8] | ~joystick2[8] ), // Pause on R (button 5), either pad
 	.paused              ( paused              ),
 	.snd_window          ( snd_window          ),
