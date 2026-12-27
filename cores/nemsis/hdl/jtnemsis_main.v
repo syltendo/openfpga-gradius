@@ -282,8 +282,9 @@ wire bomb1 = turbo ? ( bomb_raw1 | ~turbo_pulse ) : bomb_raw1;
 wire fire2 = turbo ? ( fire_raw2 | ~turbo_pulse ) : fire_raw2;
 wire bomb2 = turbo ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
 
-assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4], ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
-assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4], ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
+wire konami_power; // forced Power-up during a Konami grant (below)
+assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4] | konami_power, ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
+assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4] | konami_power, ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
 // DIP3 byte as the game reads it; bits 20-22 carry the Start Stage
 // selection below and are masked back to their idle (all-ones) state
 // so the game only ever sees the three real DIP3 switches.
@@ -499,11 +500,17 @@ wire        konami_inj_active;
 wire [14:0] konami_inj_addr;
 wire [ 7:0] konami_inj_data;
 wire        konami_inj_we;
+wire        konami_suppress_1e;
+reg vblank_konami_d;
+always @(posedge clk)
+    vblank_konami_d <= vblank;
 jtnemsis_konami u_konami(
     .rst        ( rst               ),
     .clk        ( clk               ),
     .pxl_cen    ( pxl_cen           ),
+    .frame_tick ( vblank & ~vblank_konami_d ),
     .enable     ( konami_enable     ),
+    .ingame     ( ingame            ),
     .hold_timer ( paused_r          ),
     .rearm      ( konami_rearm      ),
     .joystick1  ( joystick1         ),
@@ -514,8 +521,10 @@ jtnemsis_konami u_konami(
     .inj_addr   ( konami_inj_addr   ),
     .inj_data   ( konami_inj_data   ),
     .inj_we     ( konami_inj_we     ),
+    .power_out  ( konami_power      ),
     .triggered  (                   ),
-    .snd_req    ( konami_snd_req    )
+    .snd_req    ( konami_snd_req    ),
+    .suppress_1e( konami_suppress_1e )
 );
 // Success sound: the game's own power-up activation sound
 // (command byte 0x1e), injected on the sound latch once the
@@ -533,6 +542,8 @@ jtnemsis_konami_snd u_konami_snd(
     .req          ( konami_snd_req   ),
     .menu_closed  ( dip_pause        ),
     .frame_tick   ( vblank & ~vblank_snd_d ),
+    .suppress_1e  ( konami_suppress_1e ),
+    .prog_byte    ( cpu_dout[7:0]    ),
     .data_n_in    ( data_n_dec       ),
     .sound_on_in  ( u13j_out[2]      ),
     .data_n_out   ( konami_snd_data_n ),
