@@ -20,3 +20,5 @@ The core itself is NOT mine:
 I'm not a developer. I asked AI assistants to take charge of the technical side: the fork changes, the builds, the packaging and the card installation are their work, done under my direction. I'm not looking for any praise for my work, but I'm happy if this project lets others enjoy Gradius. No ROMs are included in this repo.
 
 Packaging rule: MRA files go in Assets/<platform>/syltendo.<core>/ next to the instance JSONs (mirroring _alternatives/), never in Assets/<platform>/common/ — updaters use that location for auto ROM building. The assembled .rom files still go in common/.
+
+Packaging rule: the Pocket About text is `cores/nemsis/doc/pocket-about.txt`; copy it unchanged to `Cores/syltendo.gradius/info.txt` in the release zip.

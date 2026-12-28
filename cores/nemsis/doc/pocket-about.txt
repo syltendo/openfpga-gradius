@@ -1,0 +1,11 @@
+The original Gradius arcade game by Konami (1985), known as Nemesis outside Japan.
+
+Three versions: Nemesis (US), plus Nemesis (World) and Gradius (JP) under Alternatives. No ROMs are included.
+
+Core Settings include Weapon Assist autofire, Hitbox, Fast Mode, and Start Stage / Start Loop.
+
+Konami Code: Up, Up, Down, Down, Left, Right, Left, Right, Shot, Missile gives Missile, adds 2 additional Options and Force Field, once per life.
+
+Based on the GX400-Friends core by Andrea Bogazzi, built on Jotego's jtframe. Pocket port by syltendo.
+
+Version 0.3.0 (beta)
