@@ -1,6 +1,6 @@
 # Gradius Pocket
 
-The Gradius games are among my all-time favourites. Ports of Gradius II and III already exist, but the original is missing on the Analogue Pocket. This repo's only ambition is to fill that gap.
+The Gradius games are among my all-time favourites. Ports of Gradius II and III already exist, but the original was missing on the Analogue Pocket (at the time). This repo's only ambition was to fill that gap.
 
 Upstream, Jotego's jtcores already contained a Nemesis core (cores/nemsis), written by Andrea Bogazzi from the GX400-Friends team's work. It targeted MiSTer and had simply never been compiled or released for the Pocket. What happened here:
 - The core is compiled for the Pocket in this fork.
@@ -17,6 +17,6 @@ The core itself is NOT mine:
 
 ## Me and the AI
 
-I'm not a developer. I asked an AI assistant (Muse) to take charge of the technical side: the fork changes, the builds, the packaging and the card installation are its work, done under my direction. I'm not looking for any praise for my work, but I'm happy if this project lets others enjoy Gradius (until a real developer takes on a cleaner conversion). No ROMs are included in this repo.
+I'm not a developer. I asked AI assistants to take charge of the technical side: the fork changes, the builds, the packaging and the card installation are their work, done under my direction. I'm not looking for any praise for my work, but I'm happy if this project lets others enjoy Gradius. No ROMs are included in this repo.
 
-Packaging rule: MRA files go in Assets/<platform>/syltendo.<core>/ next to the instance JSONs (mirroring _alternatives/), never in Assets/<platform>/common/ — updaters use that location for auto ROM building (mattpannella, 2026-12-18). The assembled .rom files still go in common/.
+Packaging rule: MRA files go in Assets/<platform>/syltendo.<core>/ next to the instance JSONs (mirroring _alternatives/), never in Assets/<platform>/common/ — updaters use that location for auto ROM building. The assembled .rom files still go in common/.
