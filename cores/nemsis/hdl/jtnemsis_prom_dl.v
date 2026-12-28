@@ -89,6 +89,7 @@ module jtnemsis_prom_dl(
     input         tail_ok,
     // Results
     output reg    jp_mode,
+    output        dl_start,
     output [ 7:0] wav1_wr_addr,
     output        wav1_we,
     output [ 7:0] wav2_wr_addr,
@@ -103,7 +104,7 @@ localparam [21:0] WAV1_OFFSET = 22'h05_2000,
 // A ROM download byte, as opposed to an NVRAM restore byte passed
 // through prog_we/prog_addr by the shell.
 wire dl_activity = (prog_we & ~ioctl_ram) | prom_we;
-wire dl_start    = prog_we & ~ioctl_ram & prog_ba == 2'd0
+assign dl_start  = prog_we & ~ioctl_ram & prog_ba == 2'd0
                    & prog_addr == 22'd0;
 
 initial jp_mode = 1'b0;

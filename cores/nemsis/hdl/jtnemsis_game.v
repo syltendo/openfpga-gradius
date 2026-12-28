@@ -52,6 +52,7 @@ wire [ 7:0] wav1_wr_addr, wav2_wr_addr;
 wire        wav1_we, wav2_we;
 wire [ 3:0] wav_wr_data;
 wire        jp_mode;
+wire        dl_start;
 wire [16:1] main_tail_addr;
 wire        main_tail_cs;
 wire [18:1] req_main_addr;
@@ -128,6 +129,7 @@ jtnemsis_jp_reset u_jp_reset(
 	.clk           ( clk           ),
 	.rst           ( rst           ),
 	.jp_mode       ( jp_mode       ),
+	.dl_start      ( dl_start      ),
 	.dipsw         ( dipsw         ),
 	.rst_int       ( rst_int       ),
 	.sram_clr      ( sram_clr      ),
@@ -177,6 +179,7 @@ jtnemsis_prom_dl u_prom_dl(
 	.tail_data      ( tail_data      ),
 	.tail_ok        ( tail_ok        ),
 	.jp_mode        ( jp_mode        ),
+	.dl_start       ( dl_start       ),
 	.wav1_wr_addr   ( wav1_wr_addr   ),
 	.wav1_we        ( wav1_we        ),
 	.wav2_wr_addr   ( wav2_wr_addr   ),
