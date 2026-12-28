@@ -18,8 +18,14 @@ include:
 
 clocks:
   clk48:
-    - mul: 67
-      div: 1840
+    # Sound Z80 at its real 3.579545 MHz. The inherited
+    # mul: 67 / div: 1840 made the gated-cen toggle at
+    # 3.579545 MHz, so the cen pulse itself (one per T-state)
+    # ran at half that, 1.79 MHz, and busy gating on the audio
+    # SDRAM cache stretched the JP Z80 self-test past the BIOS
+    # results check: MASTER/SOUND RAM/SOUND ROM all OUT, load
+    # restarted, double countdown (Syl, 2026-12-28).
+    - freq: 3579545
       gate: [ audio ]
       outputs: [ sndcpu ]
 
@@ -33,6 +39,11 @@ sdram:
       - name: audio       # Z80 program
         addr_width: 14    # 16kB
         data_width: 8
+        # 1kB cache: with the default 4-byte block cache, Z80
+        # fetches missed constantly and the busy-gated cen
+        # starved the sound CPU during the JP loading countdown
+        # (tail bus sharing this bank), see clocks above.
+        cache_size: 1kB
       - name: tail        # JP maindata last 64kB, bank byte offset 0x2000
         addr_width: 17    # 128kB bank window
         data_width: 16
