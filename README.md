@@ -2,7 +2,7 @@
 
 The original Gradius (Nemesis, Konami GX400, 1985) for the Analogue Pocket.
 
-Ports of Gradius II and III already exist on the Pocket, but the original was missing. This repo fills that gap: a Pocket build of the jtframe Nemesis core by Andrea Bogazzi and the GX400-Friends, which upstream had only ever released for MiSTer.
+This Pocket version focuses on quality-of-life options inspired by the modern re-releases — pause, autofire, a smaller hitbox, stage and loop practice, and the Konami Code the arcade original never had — with the original game intact underneath. It is based on the Nemesis core by Andrea Bogazzi and the GX400-Friends.
 
 **Status: beta.** It runs on my Pocket. It has not been tested over a full playthrough, and I have not tested docked play yet, so I can't guarantee everything works perfectly. Feedback is welcome.
 
