@@ -8,4 +8,4 @@ Konami Code: Up, Up, Down, Down, Left, Right, Left, Right, Shot, Missile gives M
 
 Based on the GX400-Friends core by Andrea Bogazzi, built on Jotego's jtframe. Pocket port by syltendo.
 
-Version 0.3.0 (beta)
+Beta
