@@ -116,7 +116,10 @@ end
 
 // JP board reset sequencing: stretch the internal reset and clear
 // the sound shared RAM in JP mode so a warm reset (DIP/setting
-// change) boots like a cold launch. See jtnemsis_jp_reset.v.
+// change) boots like a cold launch, and hold the JP cold launch
+// until PocketOS has written the first composed Core Settings
+// word so the loading countdown runs once, with sound.
+// See jtnemsis_jp_reset.v.
 wire        rst_int;
 wire        sram_clr;
 wire [13:0] sram_clr_addr;
@@ -125,6 +128,7 @@ jtnemsis_jp_reset u_jp_reset(
 	.clk           ( clk           ),
 	.rst           ( rst           ),
 	.jp_mode       ( jp_mode       ),
+	.dipsw         ( dipsw         ),
 	.rst_int       ( rst_int       ),
 	.sram_clr      ( sram_clr      ),
 	.sram_clr_addr ( sram_clr_addr )

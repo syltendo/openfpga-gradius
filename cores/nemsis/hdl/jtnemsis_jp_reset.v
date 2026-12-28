@@ -38,13 +38,43 @@ You can read the whole license file at http://www.gnu.org/licenses/
 // a warm reset releases both CPUs together into the same state as
 // a cold launch. Nemesis mode passes the shell reset through
 // unchanged and its sound RAM is not touched.
+//
+// Cold launch has a second sequencing hazard in JP mode. The
+// shell's settings word starts as an all-ones sentinel and
+// PocketOS writes the composed Core Settings word after the core
+// starts; the shell pulses the game reset whenever that word
+// changes (jtframe_pocket_cfg dipsw_rst). When the composed word
+// landed after the download reset had already released the game,
+// the JP board booted twice: a first loading countdown on the
+// sentinel settings (silent, because the sentinel has Demo
+// Sounds off), then the settings write reset it and the countdown
+// ran again with sound (Syl, 2026-12-28, v0.3.0). So in JP mode
+// hold the internal reset from power-on until the first composed
+// settings word has arrived and stayed stable for ~85ms (the
+// stability wait also absorbs a composition delivered as several
+// clustered writes, each of which would otherwise reboot the
+// game). The composed word can never be all ones -- Start Loop
+// never encodes 2'b11 and the fixed Flip Screen bit is 0 -- so
+// the sentinel is an unambiguous "not written yet" marker. A
+// five-second timeout after the shell reset falls bounds the
+// hold if no settings word ever arrives; the game then boots on
+// the sentinel exactly as before. The hold is one-shot: warm
+// resets (a settings change in the menu) already have a composed
+// word and are not delayed. Nemesis mode is not held, so the US
+// and World boards keep their exact previous boot timing.
 
 `default_nettype none
 
-module jtnemsis_jp_reset(
+module jtnemsis_jp_reset #(
+    // Cycles at the 49.152 MHz core clock; parameters so the
+    // testbench can scale the waits down.
+    parameter [27:0] DIP_WAIT_MAX   = 28'd245_760_000, // 5 s
+    parameter [22:0] DIP_STABLE_MAX = 23'd4_194_304    // ~85 ms
+)(
     input         clk,
     input         rst,        // shell reset, short pulse on DIP change
     input         jp_mode,
+    input  [31:0] dipsw,      // composed Core Settings word
     output        rst_int,    // reset for main/sound/video boards
     // Shared RAM clear engine, muxed over the Z80-side port in the
     // game shell while the JP reset is held (Z80 is in reset then)
@@ -56,12 +86,54 @@ reg [18:0] stretch_cnt = 19'd0;
 reg        stretch     = 1'b0;
 reg [13:0] clr_addr    = 14'd0;
 
-assign rst_int       = rst | (jp_mode & stretch);
+// Cold-launch hold state. None of it is cleared by the shell
+// reset: the hold must survive the download reset, and a warm
+// reset must not re-arm it.
+reg        dip_seen    = 1'b0;  // composed word seen (not sentinel)
+reg        boot_done   = 1'b0;  // hold released once, never again
+reg        dip_timeout = 1'b0;
+reg [27:0] wait_cnt    = 28'd0;
+reg [22:0] stable_cnt  = 23'd0;
+reg [31:0] dipsw_d     = 32'hffff_ffff;
+
+wire cold_hold = jp_mode & ~boot_done & ~dip_timeout;
+
+assign rst_int       = rst | cold_hold | (jp_mode & stretch);
 assign sram_clr      = jp_mode & rst_int;
 assign sram_clr_addr = clr_addr;
 
 always @(posedge clk) begin
+    dipsw_d <= dipsw;
+    if( dipsw != 32'hffff_ffff )
+        dip_seen <= 1'b1;
+
+    // Stability: count cycles since the last settings-word change
+    // once a composed word has been seen. Reaching the limit
+    // releases the hold for good.
+    if( dipsw != dipsw_d || !dip_seen )
+        stable_cnt <= 23'd0;
+    else if( stable_cnt < DIP_STABLE_MAX )
+        stable_cnt <= stable_cnt + 23'd1;
+    if( dip_seen && stable_cnt >= DIP_STABLE_MAX )
+        boot_done <= 1'b1;
+
+    // Timeout: only runs once the shell has released the game
+    // (download finished), so a settings word arriving during the
+    // download sets dip_seen and the hold never engages.
     if( rst ) begin
+        wait_cnt    <= 28'd0;
+        dip_timeout <= 1'b0;
+    end else if( cold_hold ) begin
+        if( wait_cnt >= DIP_WAIT_MAX )
+            dip_timeout <= 1'b1;
+        else
+            wait_cnt <= wait_cnt + 28'd1;
+    end
+
+    // Keep the stretch loaded while the cold-launch hold is up, so
+    // releasing the hold still gets the full ~10ms stretch and
+    // shared-RAM clear before both CPUs start together.
+    if( rst | cold_hold ) begin
         stretch_cnt <= 19'h7ffff;
         stretch     <= 1'b1;
     end else if( stretch ) begin
