@@ -89,7 +89,11 @@ module jtnemsis_konami(
 
 // Pressed functions, either pad (alternating 2P: whoever is playing).
 // joystick bits (active low): 3 up, 2 down, 1 left, 0 right,
-// 4 Power-Up, 5 Shot, 6 Missile, 7 Shot+Missile combo.
+// 4 Power-Up, 5 Missile, 6 Shot, 7 Shot+Missile combo.
+// (Hardware-proven under the YABX instance routing: Pocket B
+// bottom = Shot arrives on bit 6, Pocket A right = Missile
+// on bit 5, Syl 2026-12-28; the sequence therefore ends
+// bit 6 then bit 5, physical B then A.)
 wire [7:0] pressed = ~joystick1 | ~joystick2;
 reg  [7:0] pressed_d;
 wire [7:0] press_edge = pressed & ~pressed_d;
@@ -103,8 +107,8 @@ always @(*) begin
         4'd2, 4'd3: expect_press = 8'b0000_0100;  // Down
         4'd4, 4'd6: expect_press = 8'b0000_0010;  // Left
         4'd5, 4'd7: expect_press = 8'b0000_0001;  // Right
-        4'd8:       expect_press = 8'b0010_0000;  // Shot
-        default:    expect_press = 8'b0100_0000;  // Missile
+        4'd8:       expect_press = 8'b0100_0000;  // Shot (B)
+        default:    expect_press = 8'b0010_0000;  // Missile (A)
     endcase
 end
 

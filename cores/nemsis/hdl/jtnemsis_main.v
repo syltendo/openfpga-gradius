@@ -282,14 +282,23 @@ wire turbo_pulse = turbo_cnt[18];   // ~11.7 Hz square wave at 6.144 MHz cen
 // assist stays held continuously while X is held.
 wire combo1 = ~joystick1[7];
 wire combo2 = ~joystick2[7];
-wire fire_raw1 = joystick1[5] & ~combo1;
-wire bomb_raw1 = joystick1[6] & ~combo1;
+// Hardware-proven function bits under the instance routing
+// (map="YABX", button_map 0xF52103, Syl 2026-12-22 and
+// 2026-12-28): Pocket B (bottom) arrives on joystick bit 6
+// and is the Shot function in game, Pocket A (right) arrives
+// on bit 5 and is Missile. The 2026-12-28 attempt to "fix"
+// the routing to YBAX inverted Shot/Missile on hardware, so
+// the routing stays and the Weapon Assist gates below pulse
+// the bit each function actually arrives on. Do not swap
+// these back from the MAME button numbering alone.
+wire fire_raw1 = joystick1[5] & ~combo1; // Missile function (A)
+wire bomb_raw1 = joystick1[6] & ~combo1; // Shot function (B)
 wire fire_raw2 = joystick2[5] & ~combo2;
 wire bomb_raw2 = joystick2[6] & ~combo2;
-wire fire1 = turbo_shot    ? ( fire_raw1 | ~turbo_pulse ) : fire_raw1;
-wire bomb1 = turbo_missile ? ( bomb_raw1 | ~turbo_pulse ) : bomb_raw1;
-wire fire2 = turbo_shot    ? ( fire_raw2 | ~turbo_pulse ) : fire_raw2;
-wire bomb2 = turbo_missile ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
+wire fire1 = turbo_missile ? ( fire_raw1 | ~turbo_pulse ) : fire_raw1;
+wire bomb1 = turbo_shot    ? ( bomb_raw1 | ~turbo_pulse ) : bomb_raw1;
+wire fire2 = turbo_missile ? ( fire_raw2 | ~turbo_pulse ) : fire_raw2;
+wire bomb2 = turbo_shot    ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
 
 wire konami_power; // forced Power-up during a Konami grant (below)
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4] | konami_power, ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
