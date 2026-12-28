@@ -39,16 +39,17 @@ You can read the whole license file at http://www.gnu.org/licenses/
 // a cold launch. Nemesis mode passes the shell reset through
 // unchanged and its sound RAM is not touched.
 //
-// Cold launch has a second sequencing hazard in JP mode. The
-// shell's settings word starts as an all-ones sentinel and
-// PocketOS writes the composed Core Settings word after the core
-// starts; the shell pulses the game reset whenever that word
-// changes (jtframe_pocket_cfg dipsw_rst). When the composed word
-// landed after the download reset had already released the game,
-// the JP board booted twice: a first loading countdown on the
-// sentinel settings (silent, because the sentinel has Demo
-// Sounds off), then the settings write reset it and the countdown
-// ran again with sound (Syl, 2026-12-28, v0.3.0). So in JP mode
+// Cold launch sequencing in JP mode. The shell's settings word
+// starts as an all-ones sentinel and PocketOS writes the composed
+// Core Settings word after the core starts; the shell pulses the
+// game reset whenever that word changes (jtframe_pocket_cfg
+// dipsw_rst). Holding the JP launch until the first composed word
+// is stable keeps that write from rebooting the board mid-boot.
+// (Syl's double countdown, 2026-12-28, turned out to be the BIOS
+// restarting the load after a failed Z80 self-test -- the GX400
+// shared-RAM bus arbitration was not implemented; see
+// snd_halt_req in jtnemsis_main.v. This hold is belt-and-braces
+// for the settings write itself.) So in JP mode
 // hold the internal reset from power-on until the first composed
 // settings word has arrived and stayed stable for ~85ms (the
 // stability wait also absorbs a composition delivered as several

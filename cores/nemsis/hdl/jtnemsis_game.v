@@ -84,6 +84,7 @@ wire [15:1] video_addr;
 wire [ 7:0] sound_db;
 wire [15:0] video_din, video_dout;
 wire        lds_n, uds_n, rw_n, sound_on_n, data_n;
+wire        snd_halt_req, snd_busak_n;
 
 wire [ 4:0] red5, green5, blue5;
 wire        preLHBL, preLVBL;
@@ -288,6 +289,8 @@ jtnemsis_main u_main(
 
 	.sound_on_n          ( sound_on_n       ),
 	.data_n              ( data_n           ),
+	.snd_halt_req        ( snd_halt_req     ),
+	.snd_busak_n         ( snd_busak_n      ),
 	.sound_db            ( sound_db         ),
 
 	.video_addr          ( video_addr       ),
@@ -453,6 +456,8 @@ jtnemsis_sound u_sound(
 	.main_db          ( sound_db          ),
 	.data_n           ( data_n            ),
 	.sound_on_n       ( sound_on_n        ),
+	.busrq_n          ( ~(jp_mode & snd_halt_req) ),
+	.busak_n          ( snd_busak_n       ),
 
 	.jp_mode          ( jp_mode           ),
 	.vblank           ( vblank            ),

@@ -45,6 +45,8 @@ module jtnemsis_sound(
     // 16kB ROM and private 2kB RAM.
     input         jp_mode,
     input         vblank,
+    input         busrq_n,         // GX400: 68k halts Z80 for shared RAM
+    output        busak_n,
     output [13:0] sram_addr,
     output [ 7:0] sram_din,
     output        sram_we,
@@ -277,9 +279,9 @@ T80s u_audio_cpu(
     .IORQ_n  (cpu_iorq_n),
     .RESET_n (cpu_rst_n),
     .NMI_n   (~(jp_mode & vblank)),   // GX400: vblank NMI to sound CPU
-    .BUSRQ_n (1'b1),
+    .BUSRQ_n (busrq_n),
     .WAIT_n  (1'b1),
-    .BUSAK_n (),
+    .BUSAK_n (busak_n),
     .CLK     (clk),
     .M1_n    (),
     .HALT_n  (),
@@ -295,6 +297,7 @@ T80s u_audio_cpu(
 
 `else
 
+assign busak_n       = 1'b1;
 assign z80_cs        = 1'b0;
 assign z80_addr      = 14'd0;
 assign sram_addr     = 14'd0;

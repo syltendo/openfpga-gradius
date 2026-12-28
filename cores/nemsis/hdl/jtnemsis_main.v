@@ -82,6 +82,11 @@ module jtnemsis_main
     output        sound_on_n,
     output        data_n,
     output [ 7:0] sound_db,
+    // GX400 shared-RAM bus arbitration: the JP program sets latch
+    // u13j q3 to halt the Z80 (BUSRQ) and polls 0x5d001 bit 0 for
+    // the grant (BUSAK) before every shared-RAM access.
+    output        snd_halt_req,
+    input         snd_busak_n,
 
     output [15:1] video_addr,
     input  [15:0] video_din,    // Data entering main from the video bus.
@@ -706,7 +711,7 @@ always @(*) begin
 		u13j_g_n:       cpu_din_raw = { 8'h00, u13j_out };
 		video_cs_n:     cpu_din_raw = video_din;
 		default:        cpu_din_raw = jp_mode & cpu_addr[23:12] == 12'h05d
-		                        ? 16'h0000   // 0x5d000 sound status, bit 0 clear
+		                        ? { 15'd0, snd_busak_n } // 0x5d001 bit0: 1=Z80 owns bus
 		                        : 16'hffff;
 	endcase
 end
@@ -1033,6 +1038,7 @@ assign sram2_q_lo    = 8'd0;
 assign sound_on_n   = 1'b1;
 assign data_n       = 1'b1;
 assign sound_db     = 8'd0;
+assign snd_halt_req = 1'b0;
 assign snd_window   = 1'b0;
 assign pal_cpu_addr = 11'd0;
 assign pal_cpu_din  = 16'd0;
@@ -1066,6 +1072,7 @@ assign st_dout = debug_bus[1:0] == 2'd0 ? u11k_out :
 assign u13j_out = {u13j_q7, u13j_q6, u13j_q5, u13j_q4,
                    u13j_q3, u13j_q2, u13j_q1, u13j_q0};
 
+assign snd_halt_req = u13j_out[3];
 assign u11k_out = {u11k_q7, u11k_q6, u11k_q5, u11k_q4,
                    u11k_q3, u11k_q2, u11k_q1, u11k_q0};
 
