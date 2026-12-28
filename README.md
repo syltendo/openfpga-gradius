@@ -41,7 +41,7 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 
 ## Controls
 
-| Pocket button | Game |
+| Pocket button (SNES layout) | Game |
 |---|---|
 | B | Shot |
 | A | Missile |
