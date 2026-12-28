@@ -11,12 +11,12 @@ Ports of Gradius II and III already exist on the Pocket, but the original was mi
 Beyond the original board, I added a few comfort options I personally missed:
 
 - **Shot+Missile combo** on X, so one button fires both. B is Shot, A is Missile, Y is Power-Up.
-- **Weapon Assist** — optional autofire (about 12 shots a second): Off (default), Turbo Shot, Turbo Missile or Both. Power-Up is never pulsed.
+- **Weapon Assist** — optional autofire (about 12 shots a second): Off (default), Turbo Shot, Turbo Missile or Both.
 - **Start Stage** (1 to 7) and **Start Loop** (1 to 3) for practice. They are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game to the original title and attract mode; insert a credit and press Start yourself, and the new game begins at the chosen stage and loop.
 - **Fast Mode** — Off by default. On reduces the slowdowns; it does not remove them completely, and the original timing stays the default.
-- **Pause** on R — freezes the game on a slightly dimmed image (75% brightness) with the sound muted; press R again to resume.
+- **Pause** on R — freezes the game with the sound muted; press R again to resume.
 - **Hitbox** — Normal by default. Small shrinks the ship hitbox (8x8 px instead of the original 16x16 px against enemies and their bullets; large objects such as Moai heads and boss barrier segments shrink from 24x24 to 20x20), like the modern re-releases; terrain, capsule pickup and the Force Field keep their original size.
-- **Konami Code** — the arcade original never had it, so I taught the core to recognise it: Up Up Down Down Left Right Left Right Shot Missile gives Missile and Force Field and adds 2 additional Options, up to 4 total, once per life, keeping your Double/Laser and Speed. It also works entered calmly while paused with R, follows your button remap, and it can be turned off in Core Settings.
+- **Konami Code** — the arcade original never had it, so I taught the core to recognise it: Up, Up, Down, Down, Left, Right, Left, Right, Shot, Missile gives Missile and Force Field and adds 2 additional Options, up to 4 total, once per life, keeping your Double/Laser and Speed. It also works entered calmly while paused with R, follows your button remap, and it can be turned off in Core Settings.
 
 ## Download
 
@@ -58,11 +58,11 @@ The Japanese version runs on different hardware (a GX400 board with an addon boa
 - **Start Stage** (1 to 7) and **Start Loop** (1 to 3) — a new game starts at the selected stage and loop. Start Stage and Start Loop are not saved: both reset to 1 every time you launch the core. Changing either one restarts the game to the original title and attract mode, and the chosen stage and loop apply when you insert a credit and press Start; the Japanese version keeps its original loading countdown.
 - **Weapon Assist** — Off (default), Turbo Shot, Turbo Missile or Both. Optional autofire (~12 Hz) for the chosen weapon; Power-Up is never pulsed.
 - **Hitbox** — Normal (default), Small or Invincible. Small shrinks the ship hitbox against enemies and their bullets and applies from the next spawn or respawn. The attract demo always keeps the original behaviour.
-- **Fast Mode** — just above Konami Code. Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
+- **Fast Mode** — Off by default, so the game runs as before unless you turn it on. On reduces the slowdowns; it does not remove them completely.
 - **Konami Code** — On by default; Off removes the cheat entirely.
 - Lives, Bonus Life (choices in ascending order), Demo Sounds, **2P Controls** (Shared by default, or Dual for a second controller in alternating two-player games) and Service Mode — the arcade DIP switches. The cabinet is fixed to Upright and the screen orientation is fixed to normal, so there is no Cabinet or Flip Screen setting.
 
-Settings are per version, not global. The reload entry is called **Load Game**, and the Home screen is plain black. Changing a setting restarts the game, like flipping a DIP switch on the real board.
+Settings are per version, not global. Changing a setting restarts the game, like flipping a DIP switch on the real board.
 
 ## Credits
 
@@ -73,4 +73,4 @@ The core itself is NOT mine:
 
 ## About
 
-I'm not a developer. The technical work (fork changes, builds, packaging) was done by an AI assistant (Muse) under my direction. More detail in [POCKET_BUILD_NOTES.md](POCKET_BUILD_NOTES.md).
+I'm not a developer. The technical work (fork changes, builds, packaging) was done by AI assistants under my direction. More detail in [POCKET_BUILD_NOTES.md](POCKET_BUILD_NOTES.md).
