@@ -1,18 +1,21 @@
 /*
 
-Turbo Shot+Missile for the Salamander Pocket core.
+Weapon Assist pulse generator for the Salamander Pocket core.
 
-While held is asserted (Turbo Shot+Missile setting On and Shot
-and/or Missile held), assert the output for one
+While held is asserted (a Shot/Missile function that Weapon
+Assist puts in turbo is held), assert the output for one
 video frame out of every five. At the board's 60.606 Hz frame rate
 that is a 12.12 Hz pulse train, aligned with the Gradius core's
-Turbo Shot+Missile cadence (Syl, 2026-12-21). The first frame tick after the button
+Weapon Assist cadence (Syl, 2026-12-21). The first frame tick after the button
 is pressed is active, so a press is not delayed by a free-running
 divider phase. Releasing the button stops the output immediately.
 
 This module deliberately knows nothing about the individual
-buttons: the caller ANDs its output with the held Shot/Missile
-lines only, never Power-up.
+buttons: one generator per player is shared by Shot and
+Missile, and the caller ANDs its output only with the
+function(s) Weapon Assist puts in turbo, never Power-up, and
+starts it only from those functions so the steady function
+cannot shift the phase.
 
 This file license is GNU GPLv3.
 You can read the whole license file at http://www.gnu.org/licenses/

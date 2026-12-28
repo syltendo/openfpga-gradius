@@ -2,7 +2,9 @@
 
 Power-up edge qualification for the Salamander Pocket core.
 
-Syl hardware report 2026-12-21: with Turbo Shot+Missile On,
+Syl hardware report 2026-12-21: with Turbo Shot+Missile On
+(now Weapon Assist Both; the guard applies whenever either
+turbo is on),
 firing with X (Shot+Missile) also activated the Life Force
 (Japan) power-up. The program spends the meter only on a
 Power-up rising edge, so the Power-up line itself was asserting
@@ -15,7 +17,7 @@ This guard qualifies the Power-up rising edge instead, per
 logical player (instantiated after the Player 1 is pad swap,
 so Lord British solo and docked coop are both covered):
 
-- Turbo Off: Power-up passes through unchanged.
+- Weapon Assist Off: Power-up passes through unchanged.
 - Y pressed while X is not held: allowed, and stays allowed
   while Y is held even if X is pressed afterwards (no second
   rising edge reaches the program, so no double spend).
@@ -42,7 +44,7 @@ module jtsala_power_guard(
     input  wire clk,
     input  wire rst,
     input  wire frame_tick,
-    input  wire turbo_en,
+    input  wire turbo_en, // either Weapon Assist turbo on
     input  wire combo,     // X (Shot+Missile), active high
     input  wire power_in,  // Y (Power-up), active high
     output wire power_out

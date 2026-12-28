@@ -110,7 +110,8 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // Active-low so an uncovered bit -- PocketOS composes the DIP
 // word from all-ones -- can never swap by accident; the
 // pre-write default word above carries bit 27 = 1 for the same
-// reason, and bit 28 = 1 so Turbo (below) is Off pre-write.
+// reason, and bits 28 and 17 = 1 so Weapon Assist (below) is
+// Off pre-write.
 // Hitbox (interact id 26, dipsw[31] + dipsw[29]), both
 // ACTIVE-LOW, three choices reusing the Small Hitbox id so
 // saved values migrate by index (Off -> Normal, On -> Small):
@@ -214,7 +215,10 @@ jtsala_gx400_cen u_cen(
 // Life Force (Japan) preset clears it.
 // DIP word layout (byte per switch bank, as exposed in Core Settings):
 // dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
-// screen (IN0[5], 1=off), dipsw[17]=unused (IN0[6], 1), dipsw[18]=service
+// screen (IN0[5], 1=off, forced normal by the presets since
+// Flip Screen was removed), dipsw[17]=Weapon Assist Turbo
+// Missile gate (below; IN0[6] is forced to 1 game-side, the
+// program ignores it), dipsw[18]=service
 // mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
 // 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
 // setting (1=On, CPU 1.75x; not a game input, see fast_cpu above),
@@ -314,16 +318,28 @@ wire       coin_a  = ship_swap ? coin[1]   : coin[0];
 wire       coin_b  = ship_swap ? coin[0]   : coin[1];
 wire       start_a = ship_swap ? cab_1p[1] : cab_1p[0];
 wire       start_b = ship_swap ? cab_1p[0] : cab_1p[1];
-assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, ~service,
+assign in0 = { dipsw_eff[18], 1'b1, dipsw_eff[16], ~start_b, ~start_a, ~service,
                ~coin_b, ~coin_a };
-// Turbo Shot+Missile (Core Settings, dipsw[28] active-low:
-// 1=Off, 0=On): while On, a held Shot and/or Missile is pulsed
-// one video frame in five (60.606 / 5 = 12.12 Hz) instead of
-// being held steady. Shot alone pulses Shot only, Missile alone
-// pulses Missile only, X (both) pulses both; the Life Force
-// (Japan) Power-up button is never pulsed. The generators sit
-// after the Player 1 is pad swap, so each logical player's own
-// pad is pulsed, solo or coop.
+// Weapon Assist (Core Settings id 25, aligned with Gradius):
+// Off / Turbo Shot / Turbo Missile / Both, encoded as two
+// active-low gates -- dipsw[28]=0 pulses Shot, dipsw[17]=0
+// pulses Missile (bit 17 was the unused IN0[6] position, now
+// forced to 1 in in0 above so the program still sees the
+// stock value; no other setting masks bit 17, and the
+// pre-write default word carries both bits at 1, so a fresh
+// install is Off). A function in turbo is pulsed one video
+// frame in five (60.606 / 5 = 12.12 Hz) instead of being held
+// steady; the other function stays steady, including through
+// the X combo. Both is the former Turbo Shot+Missile On:
+// Shot and Missile pulse together, synchronised. The Life
+// Force (Japan) Power-up button is never pulsed. One shared
+// pulse generator per logical player, started only by a
+// function actually in turbo, so holding the steady function
+// never shifts the pulse phase. The generators sit after the
+// Player 1 is pad swap, so each logical player's own pad is
+// pulsed, solo or coop. The Konami Code detector reads the
+// raw pads (joy_a/joy_b below), before these gates, so the
+// pulses cannot disturb its sequence.
 //
 // Syl hardware report 2026-12-21: Turbo On + X also activated
 // the Life Force (Japan) power-up. The program only spends the
@@ -336,9 +352,13 @@ assign in0 = { dipsw_eff[18], dipsw_eff[17], dipsw_eff[16], ~start_b, ~start_a, 
 // before X, or after X has been held two frames, activates at
 // once -- so a voluntary Y works without releasing X. Y
 // asserting together with X is the parasitic signature and is
-// blocked until Y is released and re-pressed. Turbo Off passes
-// Power-up through unchanged.
-wire turbo_en = ~dipsw_eff[28];
+// blocked until Y is released and re-pressed. The guard stays
+// active whenever either Weapon Assist turbo is on (protecting
+// Y during X in every mode); Weapon Assist Off passes Power-up
+// through unchanged.
+wire turbo_shot_en    = ~dipsw_eff[28];
+wire turbo_missile_en = ~dipsw_eff[17];
+wire turbo_en         = turbo_shot_en | turbo_missile_en;
 wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
 wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
 wire raw_missile_a = ~joy_a[5] | ~joy_a[6];
@@ -353,20 +373,22 @@ jtsala_turbo u_turbo_a(
     .clk        ( clk          ),
     .rst        ( rst_int      ),
     .frame_tick ( frame_tick   ),
-    .held       ( turbo_en & (raw_shot_a | raw_missile_a) ),
+    .held       ( (turbo_shot_en & raw_shot_a) |
+                  (turbo_missile_en & raw_missile_a) ),
     .active     ( turbo_a )
 );
 jtsala_turbo u_turbo_b(
     .clk        ( clk          ),
     .rst        ( rst_int      ),
     .frame_tick ( frame_tick   ),
-    .held       ( turbo_en & (raw_shot_b | raw_missile_b) ),
+    .held       ( (turbo_shot_en & raw_shot_b) |
+                  (turbo_missile_en & raw_missile_b) ),
     .active     ( turbo_b )
 );
-wire shot_a    = turbo_en ? raw_shot_a    & turbo_a : raw_shot_a;
-wire shot_b    = turbo_en ? raw_shot_b    & turbo_b : raw_shot_b;
-wire missile_a = turbo_en ? raw_missile_a & turbo_a : raw_missile_a;
-wire missile_b = turbo_en ? raw_missile_b & turbo_b : raw_missile_b;
+wire shot_a    = turbo_shot_en    ? raw_shot_a    & turbo_a : raw_shot_a;
+wire shot_b    = turbo_shot_en    ? raw_shot_b    & turbo_b : raw_shot_b;
+wire missile_a = turbo_missile_en ? raw_missile_a & turbo_a : raw_missile_a;
+wire missile_b = turbo_missile_en ? raw_missile_b & turbo_b : raw_missile_b;
 wire power_a, power_b;
 jtsala_power_guard u_power_a(
     .clk        ( clk        ),
