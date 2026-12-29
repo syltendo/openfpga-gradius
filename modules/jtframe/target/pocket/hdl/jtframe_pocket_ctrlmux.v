@@ -54,6 +54,22 @@ reg   [3:0] paired;
 reg         cont1_set, cont2_set, cont3_set, cont4_set,
             snac1_set, snac2_set, snac3_set, snac4_set;
 
+// Syl fork 2026-12-29: a docked pad claims the next player slot on
+// ANY useful input, not only bit 4 (A). Upstream claimed on A only,
+// so pad 2 Coin (Select), Start, directions and Shot (B) were lost
+// until A happened to be pressed -- Syl: Life Force JP pad 2 dead
+// until mashing in Service Mode "woke" it. Worse, pad 1 works by
+// default (act_p1 resets to CONT1, plyr1 is not gated), so if pad 2
+// pressed A first it stole the player 1 slot and the ships swapped.
+// Claim mask: dpad, face buttons, L/R, Select, Start; L2/R2/L3/R3
+// excluded so an idle extra pad cannot claim on a stray trigger.
+// The eight claim blocks are else-if chained: one claim per cycle,
+// the next pad claims on the following cycle, so two pads first
+// seen in the same cycle cannot both take slot 1.
+function claim( input [15:0] cont );
+    claim = |(cont & 16'hC3FF);
+endfunction
+
 always @( posedge clk or posedge rst) begin
     if( rst) begin
         {act_p1, act_p2, act_p3, act_p4} <= 12'b0;
@@ -61,56 +77,56 @@ always @( posedge clk or posedge rst) begin
         {snac1_set, snac2_set, snac3_set, snac4_set} <= 4'b0;
         paired   <= 4'b0;
     end else begin
-        if( cont1[4] && !cont1_set ) begin
+        if( claim(cont1) && !cont1_set ) begin
             if(!paired[0] )      begin act_p1 <= CONT1; cont1_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= CONT1; cont1_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= CONT1; cont1_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= CONT1; cont1_set <= 1; paired[3] <= 1; end
         end
 
-        if( cont2[4] && !cont2_set ) begin
+        else if( claim(cont2) && !cont2_set ) begin
             if(!paired[0] )      begin act_p1 <= CONT2; cont2_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= CONT2; cont2_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= CONT2; cont2_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= CONT2; cont2_set <= 1; paired[3] <= 1; end
         end
 
-        if( cont3[4] && !cont3_set ) begin
+        else if( claim(cont3) && !cont3_set ) begin
             if(!paired[0] )      begin act_p1 <= CONT3; cont3_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= CONT3; cont3_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= CONT3; cont3_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= CONT3; cont3_set <= 1; paired[3] <= 1; end
         end
 
-        if( cont4[4] && !cont4_set ) begin
+        else if( claim(cont4) && !cont4_set ) begin
             if(!paired[0] )      begin act_p1 <= CONT4; cont4_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= CONT4; cont4_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= CONT4; cont4_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= CONT4; cont4_set <= 1; paired[3] <= 1; end
         end
 
-        if( snac1[4] && !snac1_set ) begin
+        else if( claim(snac1) && !snac1_set ) begin
             if( !paired[0] )      begin act_p1 <= SNAC1; snac1_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= SNAC1; snac1_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= SNAC1; snac1_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= SNAC1; snac1_set <= 1; paired[3] <= 1; end
         end
 
-        if( snac2[4] && !snac2_set ) begin
+        else if( claim(snac2) && !snac2_set ) begin
             if(!paired[0] )      begin act_p1 <= SNAC2; snac2_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= SNAC2; snac2_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= SNAC2; snac2_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= SNAC2; snac2_set <= 1; paired[3] <= 1; end
         end
 
-        if( snac3[4] && !snac3_set ) begin
+        else if( claim(snac3) && !snac3_set ) begin
             if(!paired[0] )      begin act_p1 <= SNAC3; snac3_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= SNAC3; snac3_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= SNAC3; snac3_set <= 1; paired[2] <= 1; end
             else if(!paired[3] ) begin act_p4 <= SNAC3; snac3_set <= 1; paired[3] <= 1; end
         end
 
-        if( snac4[4] && !snac4_set ) begin
+        else if( claim(snac4) && !snac4_set ) begin
             if(!paired[0] )      begin act_p1 <= SNAC4; snac4_set <= 1; paired[0] <= 1; end
             else if(!paired[1] ) begin act_p2 <= SNAC4; snac4_set <= 1; paired[1] <= 1; end
             else if(!paired[2] ) begin act_p3 <= SNAC4; snac4_set <= 1; paired[2] <= 1; end
