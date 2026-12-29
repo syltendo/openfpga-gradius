@@ -135,6 +135,11 @@ wire [23:1] cpu_addr;
 wire [15:0] cpu_dout;
 reg  [15:0] cpu_din;
 wire [ 7:0] ram_hi_dout, ram_lo_dout;
+// Hitbox substitution window (declared here for the read mux
+// below; driven by the $80047 new-game/game-over writes in
+// the Start Stage section): armed from new game to game
+// over, so attract/demo reads stock in every Hitbox mode.
+reg         hitbox_armed;
 reg  [ 7:0] io_byte;
 
 // chip selects (video selects are active low, as on the Nemesis board)
@@ -316,10 +321,34 @@ assign io1_rd = io1_cs;
 // root cause of dead DIP settings, dead coin/start and silent attract
 // on hardware, proven by the full-sim IO-read log (din=fff0 for IN0
 // while in0=60). Invert them into the mux instead.
+// Hitbox read-side substitution (live, 2026-12-29): the ship
+// half-size word ($80516 P1 / $80546 P2) reads $0101 in
+// Small and the ship flag byte ($80500 / $80530) reads with
+// bit 6 clear in Invincible, while a game is running
+// (hitbox_armed). Substituting on READ, not on the spawn
+// write as before, makes a Core Settings change apply to
+// the current life at once -- write-side substitution only
+// landed at the next spawn/respawn write, which on hardware
+// read as "Hitbox does not work live" (Syl) while Weapon
+// Assist, combinational on the inputs, applied instantly.
+// Stored RAM always holds the program's own values ($0405,
+// flag $47/$57 alive, $07/$17 entry), so returning to
+// Normal restores stock reads just as fast, and attract
+// (disarmed) is stock in every mode. Byte reads ride the
+// same word lanes, so half-size/flag byte loads are covered.
+// Detail and measurements in the Hitbox section below.
+wire ship_size_rd = cpu_addr == 23'h4028b | cpu_addr == 23'h402a3;
+wire ship_flag_rd = cpu_addr == 23'h40280 | cpu_addr == 23'h40298;
+wire [15:0] ram_dout_sub =
+    hitbox_armed & small_hitbox & ship_size_rd ? 16'h0101 :
+    hitbox_armed & invincible & ship_flag_rd ?
+        { ram_hi_dout & 8'hbf, ram_lo_dout } :
+        { ram_hi_dout, ram_lo_dout };
+
 always @(*) begin
 	case( 1'b0 )
 		rom_cs_n:       cpu_din = main_data;
-		workram_cs_n:   cpu_din = { ram_hi_dout, ram_lo_dout };
+		workram_cs_n:   cpu_din = ram_dout_sub;
 		palram_cs_n:    cpu_din = { 8'hff, cpu_addr[1] ? pal_cpu_dout[7:0] : pal_cpu_dout[15:8] };
 		video_cs_n:     cpu_din = video_din;
 		~dipsw1_rd:     cpu_din = { 8'hff, dipsw[7:0] };
@@ -400,7 +429,8 @@ wire loop_wr    = workram_wr & ~uds_n & lds_n &
 reg stage_armed;
 reg stage_done;
 reg loop_sub_hold;
-reg hitbox_armed;
+// hitbox_armed is declared with the bus signals above (the
+// read mux needs it) and driven here with the stage arming.
 always @(posedge clk) begin
     if( rst ) begin
         stage_armed   <= 1'b0;
@@ -440,14 +470,16 @@ end
 wire [2:0] start_stage_clamped = start_stage > 3'd5 ? 3'd0 : start_stage;
 wire stage_sub = stage_armed & stage_wr;
 wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
-// Hitbox=Small (interact id 26, status[29] active-low, live):
+// Hitbox=Small (interact id 26, status[18] active-high, live):
 // at ship spawn the program writes half-size word $0405 to
 // $80516 (P1) / $80546 (P2), same in all five versions
-// (sim-verified 2026-12-22). Substitute $0101 while a game is
-// running (hitbox_armed, set by the same $80047=1 new-game
-// write that arms Start Stage, cleared at game over), so the
-// attract/demo ship keeps stock size. Takes effect at next
-// spawn/respawn. Measured 2026-12-26 (real collision routine,
+// (sim-verified 2026-12-22). Reads of that word return $0101
+// while a game is running (hitbox_armed, set by the same
+// $80047=1 new-game write that arms Start Stage, cleared at
+// game over; substitution in the read mux above), so the
+// attract/demo ship keeps stock size and a live change
+// applies to the current life at once. Measured 2026-12-26
+// (real collision routine,
 // all five versions): first byte is the horizontal half-width,
 // second byte the full vertical height, so $0101 is a 2x1 px
 // continuous box (point target kills at dx -1..+1, dy 0..+1;
@@ -455,11 +487,8 @@ wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
 // ship-vs-grid routine to enemies, bullets and large objects
 // alike; capsule pickup (fixed 32x32), terrain, Options and
 // Force Field are untouched.
-wire ship_size_wr = workram_wr & ~uds_n & ~lds_n &
-                    cpu_dout == 16'h0405 &
-                    (cpu_addr == 23'h4028b | cpu_addr == 23'h402a3);
-wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
-// Hitbox=Invincible (interact id 26, status[31] active-low, live, in
+// (Read-side substitution wires are with the CPU read mux.)
+// Hitbox=Invincible (interact id 26, status[19] active-high, live, in
 // shell): the ship object flag byte ($80500 P1 / $80530 P2)
 // bit 6 is the program's own respawn protection -- alive
 // flags are $47/$57, entry/respawn flags $07/$17 with bit 6
@@ -468,23 +497,18 @@ wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
 // ship-vs-grid collision (enemies, bullets, large objects /
 // boss parts) only writes the $66 death flag when bit 6 is
 // set, and the alive ship handler only calls the terrain
-// routine when bit 6 is set. Clearing bit 6 of every CPU
-// write to the two ship flag bytes while a game is running
+// routine when bit 6 is set. Clearing bit 6 on every CPU
+// read of the two ship flag bytes while a game is running
 // (same hitbox_armed window as Small: new game to game over,
 // attract/demo and Service Mode untouched) therefore keeps
 // both ships in respawn protection for the whole game, coop
-// included. Capsule pickup is a separate proximity routine
-// and the Force Field grant/shield state do not read the
-// bit, so both stay intact; the target of a would-be hit is
-// not consumed either. The low lane (ship state byte) is
-// preserved as written.
-wire ship_flag_wr = workram_wr & ~uds_n &
-                    (cpu_addr == 23'h40280 | cpu_addr == 23'h40298);
-wire invincible_sub = invincible & hitbox_armed & ship_flag_wr;
-wire [15:0] ram_din = invincible_sub ? { cpu_dout[15:8] & 8'hbf,
-                                         cpu_dout[7:0] } :
-                      hitbox_sub ? 16'h0101 :
-                      loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
+// included, from the moment the setting changes. Capsule
+// pickup is a separate proximity routine and the Force
+// Field grant/shield state do not read the bit, so both
+// stay intact; the target of a would-be hit is not consumed
+// either. Stored RAM keeps the program's flag, so Normal
+// reads stock again immediately. (Read wires: CPU read mux.)
+wire [15:0] ram_din = loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
                       stage_sub ? { 5'b0, start_stage_clamped, cpu_dout[7:0] } :
                                   cpu_dout;
 

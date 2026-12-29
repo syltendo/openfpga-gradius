@@ -119,33 +119,38 @@ wire  [1:0] start_loop  = status[26:25]; // 0 = loop 1 .. 3 = loop 4
 // Life Force (Japan), the Lord British power-up bar order).
 // The status != 0 guard keeps the pre-write state (shell
 // register at zero) on Vic Viper, never swapped by accident.
-// Hitbox (interact id 26, status[31] + status[29]), both
-// ACTIVE-LOW, three choices reusing the Small Hitbox id so
+// Hitbox (interact id 26, status[18] + status[19]), both
+// ACTIVE-HIGH, three choices reusing the Small Hitbox id so
 // saved values migrate by index (Off -> Normal, On -> Small):
-// Normal = bits 31/29 = 1/1 (stock ship half-size 4/5),
-// Small = 1/0 (1/1 at spawn, substitution in jtsala_main),
-// Invincible = 0/1 (ship flag bit 6 held clear in
+// Normal = bits 19/18 = 0/0 (stock ship half-size 4/5),
+// Small = 0/1 (1/1, read substitution in jtsala_main),
+// Invincible = 1/0 (ship flag bit 6 read clear in
 // jtsala_main, the program's own respawn protection, so
 // enemies, bullets, large objects/boss and terrain cannot
 // kill either ship; capsule and Force Field untouched).
 // On the STATUS word since 2026-12-29 (Syl: live like
-// Weapon Assist, no reboot), same bit positions it used on
-// the DIP word; preset values/mask unchanged, only the
-// address moved, so the saved choice needs no migration.
-// Active-low plus the status != 0 guard (shell register
-// resets to zero, PocketOS composes from all-ones) so the
-// pre-write state reads Normal, never Small or Invincible.
+// Weapon Assist, no reboot). First encoding reused the old
+// DIP positions 31/29 active-low; Syl hardware report same
+// day: Weapon Assist live worked, Hitbox did not. Two
+// suspects, both fixed here and in jtsala_main: the high
+// active-low bits (31 is the sign bit of the interact
+// value/mask arithmetic) and write-only substitution, which
+// only took effect when the program next wrote the ship
+// size/flag (spawn/respawn), so a mid-life change looked
+// dead. Now low active-high bits like Toaplan's live Hitbox
+// (pre-write status=0 reads Normal with no guard needed)
+// and read-side substitution, so a change applies to the
+// current life at once and back to Normal just as fast.
+// Saved choice is an option index by id: no migration.
 // The substitution window in jtsala_main (hitbox_armed, new
-// game to game over) is unchanged: attract/demo stays stock,
-// and a live change applies at the next spawn/respawn at
-// the latest (ship size and flag are written then).
+// game to game over) is unchanged: attract/demo stays stock.
 // status[30]=Konami Code (interact id 27, Life Force (JP,
 // power meter) preset only), ACTIVE-LOW: 1=Off, 0=On, with the
 // status != 0 guard so the pre-write state means Off; the other
 // versions have no such element and PocketOS composes their
 // status word from all-ones, so bit 30 leaks 1 = Off there.
-wire        invincible  = (status != 32'd0) & ~status[31];
-wire        small_hitbox = (status != 32'd0) & ~status[29] & status[31];
+wire        invincible  = status[19];
+wire        small_hitbox = status[18] & ~status[19];
 wire        ship_swap   = (status != 32'd0) & ~status[27];
 reg  [31:0] dipsw_prev = 32'hf817_42ff;
 // The DIP word carries only authentic switches now (Coinage,
