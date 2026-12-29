@@ -111,7 +111,7 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // word from all-ones -- can never swap by accident; the
 // pre-write default word above carries bit 27 = 1 for the same
 // reason.
-// Hitbox (interact id 26, dipsw[31] + dipsw[29]), both
+// Hitbox (interact id 26, status[31] + status[29]), both
 // ACTIVE-LOW, three choices reusing the Small Hitbox id so
 // saved values migrate by index (Off -> Normal, On -> Small):
 // Normal = bits 31/29 = 1/1 (stock ship half-size 4/5),
@@ -120,15 +120,23 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // jtsala_main, the program's own respawn protection, so
 // enemies, bullets, large objects/boss and terrain cannot
 // kill either ship; capsule and Force Field untouched).
-// Active-low so an uncovered bit can never shrink the
-// hitbox or grant invincibility by accident; the pre-write
-// default word above carries bits 31 and 29 = 1 (Normal).
+// On the STATUS word since 2026-12-29 (Syl: live like
+// Weapon Assist, no reboot), same bit positions it used on
+// the DIP word; preset values/mask unchanged, only the
+// address moved, so the saved choice needs no migration.
+// Active-low plus the status != 0 guard (shell register
+// resets to zero, PocketOS composes from all-ones) so the
+// pre-write state reads Normal, never Small or Invincible.
+// The substitution window in jtsala_main (hitbox_armed, new
+// game to game over) is unchanged: attract/demo stays stock,
+// and a live change applies at the next spawn/respawn at
+// the latest (ship size and flag are written then).
 // dipsw[30]=Konami Code (interact id 27, Life Force (JP,
 // power meter) preset only), ACTIVE-LOW: 1=Off, 0=On, so an
 // uncovered bit (every other version's preset, pre-write
 // default above, which carries bit 30 = 1) means Off.
-wire        invincible  = ~dipsw_eff[31];
-wire        small_hitbox = ~dipsw_eff[29] & dipsw_eff[31];
+wire        invincible  = (status != 32'd0) & ~status[31];
+wire        small_hitbox = (status != 32'd0) & ~status[29] & status[31];
 wire        ship_swap   = ~dipsw_eff[27];
 reg  [31:0] dipsw_prev = 32'hf817_42ff;
 // Start Stage/Loop bits are excluded from dip_changed: the
@@ -140,11 +148,11 @@ reg  [31:0] dipsw_prev = 32'hf817_42ff;
 // Settings does restart the core to attract like any other
 // setting -- the new selection then applies at the next
 // coin/start. The exclusion keeps that to the shell's brief
-// pulse instead of the ~10 ms stretch below. Bits 28 and 17
-// are excluded too: Weapon Assist moved to the status word
-// (below), so those DIP positions are uncovered and leak 1;
-// they must never stretch a reset on their own.
-wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'h1fc2_0000) != 32'd0;
+// pulse instead of the ~10 ms stretch below. Bits 31, 29,
+// 28 and 17 are excluded too: Hitbox and Weapon Assist moved
+// to the status word, so those DIP positions are uncovered
+// and leak 1; they must never stretch a reset on their own.
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'hbfc2_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 

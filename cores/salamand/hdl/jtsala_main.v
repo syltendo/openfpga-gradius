@@ -440,7 +440,7 @@ end
 wire [2:0] start_stage_clamped = start_stage > 3'd5 ? 3'd0 : start_stage;
 wire stage_sub = stage_armed & stage_wr;
 wire loop_sub  = loop_wr & (loop_sub_hold | (stage_armed & stage_done));
-// Hitbox=Small (interact id 26, dipsw[29] active-low in shell):
+// Hitbox=Small (interact id 26, status[29] active-low, live):
 // at ship spawn the program writes half-size word $0405 to
 // $80516 (P1) / $80546 (P2), same in all five versions
 // (sim-verified 2026-12-22). Substitute $0101 while a game is
@@ -459,7 +459,7 @@ wire ship_size_wr = workram_wr & ~uds_n & ~lds_n &
                     cpu_dout == 16'h0405 &
                     (cpu_addr == 23'h4028b | cpu_addr == 23'h402a3);
 wire hitbox_sub = small_hitbox & hitbox_armed & ship_size_wr;
-// Hitbox=Invincible (interact id 26, dipsw[31] active-low in
+// Hitbox=Invincible (interact id 26, status[31] active-low, live, in
 // shell): the ship object flag byte ($80500 P1 / $80530 P2)
 // bit 6 is the program's own respawn protection -- alive
 // flags are $47/$57, entry/respawn flags $07/$17 with bit 6
