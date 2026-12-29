@@ -84,33 +84,41 @@ assign st_dout = status_data;
 // jtsala_main's cpu_din mux (active-high read strobes in a case(1'b0)
 // mux), not in the PocketOS DIP write path.
 wire [31:0] dipsw_eff = dipsw == 32'hffff_ffff ? 32'hf817_42ff : dipsw;
-// Fast setting (Core Settings, interact id 21): spare DIP bit 21,
-// ACTIVE-HIGH -- 1 = On (CPU at 1.75x, see jtsala_gx400_cen),
-// 0 = Off (stock timing). Active-high so every existing default
-// word (32'h001742ff above and the preset Default words) already
-// means Off; no preset word changes needed. Bit 21 is not exposed
-// to the game (IN0/IN1/IN2 below never carry it), so no masking
-// is needed. Toggling it changes dipsw_eff, which pulses the
-// warm-reset stretch below like any other DIP change.
-wire        fast_cpu = dipsw_eff[21];
-// Start Stage (interact id 22, bits [24:22]) and Start Loop
-// (interact id 23, bits [26:25]), both ACTIVE-HIGH with
-// 0 = stage 1 / loop 1, so every existing default word already
-// means stock. The substitution itself lives in jtsala_main
-// (armed by a new game start, applied to the init clears of the
-// stage/loop bytes); neither field is exposed to the game as an
-// input.
-wire  [2:0] start_stage = dipsw_eff[24:22]; // 0 = stage 1 .. 5 = stage 6
-wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
-// Player 1 is (interact id 24, dipsw[27]), ACTIVE-LOW: 1 = Vic
+// All quality-of-life settings live on the STATUS word
+// (interact 0xFB000000) since 2026-12-29: PocketOS rewrites the
+// interact registers on a Core Settings change, and any change
+// of the DIP word pulses the shell reset (jtframe_pocket_cfg
+// dipsw_rst), so a QoL setting carried by the DIP word -- Start
+// Stage/Loop are not even persistent, their UI value resets to
+// 1/1 when the menu reopens -- rebooted the game even when only
+// Weapon Assist or Hitbox, already on the status word, was
+// touched (Syl hardware report). The DIP word now carries only
+// the authentic switches, with disjoint preset masks, so a
+// PocketOS rewrite of every element is idempotent and never
+// changes it. Saved choices are option indices by id, so moving
+// addresses and cleaning masks needs no Settings migration.
+// Fast Mode (interact id 21, status[21]), ACTIVE-HIGH:
+// 1 = On (CPU at 1.75x, see jtsala_gx400_cen), 0 = Off (stock
+// timing, also the pre-write status=0 state). Live: the clock
+// generator follows it at once, no reboot.
+wire        fast_cpu = status[21];
+// Start Stage (interact id 22, status[24:22]) and Start Loop
+// (interact id 23, status[26:25]), both ACTIVE-HIGH with
+// 0 = stage 1 / loop 1 (also the pre-write status=0 state).
+// Non-persistent, read at the next game start; changing them
+// no longer reboots, the original title/attract flow and manual
+// coin/Start are unchanged. The substitution itself lives in
+// jtsala_main (armed by a new game start, applied to the init
+// clears of the stage/loop bytes).
+wire  [2:0] start_stage = status[24:22]; // 0 = stage 1 .. 5 = stage 6
+wire  [1:0] start_loop  = status[26:25]; // 0 = loop 1 .. 3 = loop 4
+// Player 1 is (interact id 24, status[27]), ACTIVE-LOW: 1 = Vic
 // Viper (stock: pad 1 drives player 1), 0 = Lord British (pads
 // swapped below, so pad 1 coins/starts/drives player 2 and the
 // game itself gives it the red ship, the right-side HUD and, on
 // Life Force (Japan), the Lord British power-up bar order).
-// Active-low so an uncovered bit -- PocketOS composes the DIP
-// word from all-ones -- can never swap by accident; the
-// pre-write default word above carries bit 27 = 1 for the same
-// reason.
+// The status != 0 guard keeps the pre-write state (shell
+// register at zero) on Vic Viper, never swapped by accident.
 // Hitbox (interact id 26, status[31] + status[29]), both
 // ACTIVE-LOW, three choices reusing the Small Hitbox id so
 // saved values migrate by index (Off -> Normal, On -> Small):
@@ -131,28 +139,26 @@ wire  [1:0] start_loop  = dipsw_eff[26:25]; // 0 = loop 1 .. 3 = loop 4
 // game to game over) is unchanged: attract/demo stays stock,
 // and a live change applies at the next spawn/respawn at
 // the latest (ship size and flag are written then).
-// dipsw[30]=Konami Code (interact id 27, Life Force (JP,
-// power meter) preset only), ACTIVE-LOW: 1=Off, 0=On, so an
-// uncovered bit (every other version's preset, pre-write
-// default above, which carries bit 30 = 1) means Off.
+// status[30]=Konami Code (interact id 27, Life Force (JP,
+// power meter) preset only), ACTIVE-LOW: 1=Off, 0=On, with the
+// status != 0 guard so the pre-write state means Off; the other
+// versions have no such element and PocketOS composes their
+// status word from all-ones, so bit 30 leaks 1 = Off there.
 wire        invincible  = (status != 32'd0) & ~status[31];
 wire        small_hitbox = (status != 32'd0) & ~status[29] & status[31];
-wire        ship_swap   = ~dipsw_eff[27];
+wire        ship_swap   = (status != 32'd0) & ~status[27];
 reg  [31:0] dipsw_prev = 32'hf817_42ff;
-// Start Stage/Loop bits are excluded from dip_changed: the
-// selection is only read at the next game start, so it must not
-// add a warm-reset stretch of its own. Note the Pocket shell
-// still pulses its own brief reset on ANY dipsw word change
-// (jtframe_pocket_cfg dipsw_rst, ORed into rst in
-// jtframe_pocket_base), so changing the selection in Core
-// Settings does restart the core to attract like any other
-// setting -- the new selection then applies at the next
-// coin/start. The exclusion keeps that to the shell's brief
-// pulse instead of the ~10 ms stretch below. Bits 31, 29,
-// 28 and 17 are excluded too: Hitbox and Weapon Assist moved
-// to the status word, so those DIP positions are uncovered
-// and leak 1; they must never stretch a reset on their own.
-wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'hbfc2_0000) != 32'd0;
+// The DIP word carries only authentic switches now (Coinage,
+// Difficulty, Lives, Bonus Life/Max Credits, Demo Sounds and
+// the Service Mode field with flip/cabinet/layout), so a real
+// DIP change still stretches the reset below. The old QoL bit
+// positions (31, 30, 29, 28, 27, 26:22, 21, 17) are uncovered
+// on the DIP word and leak 1; they are excluded so they can
+// never stretch a reset on their own. The shell's own dipsw_rst
+// has no such exclusion, which is exactly why no QoL setting
+// may live on the DIP word: PocketOS rewriting the interact
+// registers must leave the DIP word bit-identical.
+wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'hffe2_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
@@ -223,20 +229,16 @@ jtsala_gx400_cen u_cen(
 // Power-up on Y, Shot, Missile; X still fires both). The bit
 // defaults to 1, so Salamander plays correctly out of the box; the
 // Life Force (Japan) preset clears it.
-// DIP word layout (byte per switch bank, as exposed in Core Settings):
-// dipsw[7:0]=DSW0 (SW1 coinage), dipsw[15:8]=DSW1 (SW2), dipsw[16]=flip
-// screen (IN0[5], 1=off, forced normal by the presets since
-// Flip Screen was removed), dipsw[17]=unused (IN0[6] is
-// forced to 1 game-side, the program ignores it; Weapon
-// Assist used to live here and on dipsw[28], it is on the
-// status word now, see below), dipsw[18]=service
-// mode (IN0[7], 1=normal, 0=test), dipsw[19]=cabinet (IN1[7],
-// 0=upright), dipsw[20]=button layout above, dipsw[21]=Fast
-// setting (1=On, CPU 1.75x; not a game input, see fast_cpu above),
-// dipsw[24:22]=Start Stage (0=stage 1 .. 5=stage 6),
-// dipsw[26:25]=Start Loop (0=loop 1 .. 3=loop 4), consumed by
-// jtsala_main's init substitution; dipsw[27]=Player 1 is
-// (1=Vic Viper, 0=Lord British, pads swapped -- see ship_swap).
+// DIP word layout (authentic switches only; every QoL setting
+// is on the status word, see above): dipsw[7:0]=DSW0 (SW1
+// coinage), dipsw[15:8]=DSW1 (SW2), and the Service Mode field
+// dipsw[20:16] carrying button layout [20], cabinet [19]
+// (IN1[7], 0=upright), service mode [18] (IN0[7]),
+// unused [17] (IN0[6] forced to 1 game-side) and flip screen
+// [16] (IN0[5], 1=off, forced normal since Flip Screen was
+// removed). Preset masks for these fields are disjoint, so a
+// PocketOS rewrite of all interact elements leaves the DIP
+// word bit-identical and never pulses the shell reset.
 // ---------------------------------------------------------------------------
 
 wire [7:0] in0, in1, in2;
@@ -291,7 +293,7 @@ assign vlm   = snd_mute ? 10'sd0 : vlm_raw;
 // on the sound link by jtsala_konami_snd below (in normal play
 // the program plays that sound itself for every granted item,
 // so nothing is injected there).
-wire        konami_on = btn3 & ~dipsw_eff[30];
+wire        konami_on = btn3 & (status != 32'd0) & ~status[30];
 wire        rearm_a, rearm_b;
 wire [ 7:0] owned_a, owned_b, opt_count;
 wire        inj_grant, inj_active, inj_we;
@@ -315,10 +317,12 @@ wire        main_sndint;
 // is hidden and coin slot 1 feeds the right (pink) counter -- that is
 // the game's own 1-slot behaviour, not a wiring swap. The MAME
 // default is 2 slots; keep settings there for separate P1/P2 credits.
-// Coinage "Disabled" (DSW0 low nibble 0) sets flag $80049, which makes
-// the coin routine return immediately, and the start routine ($2C58)
-// still requires credit > 0 with no free-play bypass: the game truly
-// offers no Free Play, so the option keeps its MAME name "Disabled".
+// Coinage encoding 0 (DSW0 low nibble 0, MAME "Disabled") sets flag
+// $80049, which makes the coin routine return immediately, and the
+// start routine ($2C58) still requires credit > 0 with no free-play
+// bypass: the game truly offers no Free Play. The encoding is not
+// offered in the Pocket menu (removed 2026-12-29, Syl: it only
+// strands the player in attract); Coinage starts at 1 Coin/1 Credit.
 // Player 1 is = Lord British swaps the two pads whole: joystick,
 // coin (Select) and start, so a solo pad 1 coins the right slot,
 // starts player 2 and flies Lord British; docked coop simply
