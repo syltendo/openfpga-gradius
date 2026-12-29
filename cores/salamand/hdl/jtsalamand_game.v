@@ -419,8 +419,14 @@ assign in0 = { dipsw_eff[18], 1'b1, dipsw_eff[16], ~start_b, ~start_a, ~service,
 // active whenever either Weapon Assist turbo is on (protecting
 // Y during X in every mode); Weapon Assist Off passes Power-up
 // through unchanged.
-wire turbo_shot_en    = (status != 32'd0) & ~status[28];
-wire turbo_missile_en = (status != 32'd0) & ~status[17];
+// Turbo only during real gameplay (in_play, main state 7 /
+// substate 4 from jtsala_main): attract, title, demo, ranking
+// and the game-over sequence (continue countdown, name entry)
+// read Shot/Missile steady, so entering a name at Game Over
+// is one press per letter again (Syl, 2026-12-29).
+wire        in_play;
+wire turbo_shot_en    = in_play & (status != 32'd0) & ~status[28];
+wire turbo_missile_en = in_play & (status != 32'd0) & ~status[17];
 wire turbo_en         = turbo_shot_en | turbo_missile_en;
 wire raw_shot_a    = ~joy_a[4] | ~joy_a[6];
 wire raw_shot_b    = ~joy_b[4] | ~joy_b[6];
@@ -598,6 +604,7 @@ jtsala_main u_main(
 	.invincible          ( invincible        ),
 	.dip_pause           ( game_run         ),
 	.in_game             ( in_game          ),
+	.in_play             ( in_play          ),
 	.rearm_a             ( rearm_a          ),
 	.rearm_b             ( rearm_b          ),
 	.owned_a             ( owned_a          ),

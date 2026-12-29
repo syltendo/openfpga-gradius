@@ -97,6 +97,7 @@ module jtsala_main
     // Konami Code (Life Force (Japan) only, jtsala_konami in the
     // shell): game state tracking + borrowed work-RAM high lane.
     output        in_game,
+    output        in_play,    // main state 7 / substate 4: real gameplay only
     output        rearm_a,
     output        rearm_b,
     output [ 7:0] owned_a,
@@ -524,6 +525,20 @@ wire [15:0] ram_din = loop_sub  ? { 6'b0, start_loop, cpu_dout[7:0] } :
 reg        in_game_r;
 reg [ 7:0] owned_a_r, owned_b_r, opt_count_r;
 assign in_game   = in_game_r;
+// Weapon Assist window: shadow the program main state $80003
+// and substate $80005 (same addresses and values in all five
+// versions, Musashi-verified 2026-12-29 through game over).
+// Real gameplay is state 7 / substate 4 only; init is 7/0-3,
+// the ending/game-over sequence (continue countdown and name
+// entry) is 7/5 with $80047 still 1, attract/ranking/title/
+// demo are states 0-6. Turbo pulses only in_play, so holding
+// Shot/Missile at the Game Over name entry or in attract reads
+// as a plain steady press (Syl, 2026-12-29: name entry was
+// hard with turbo). Odd bytes: low lane of $80002/$80004 words.
+reg [ 7:0] main_state_r, sub_state_r;
+assign in_play   = main_state_r == 8'd7 & sub_state_r == 8'd4;
+wire main_state_wr = workram_wr & ~lds_n & cpu_addr == 23'h40001; // $80003
+wire sub_state_wr  = workram_wr & ~lds_n & cpu_addr == 23'h40002; // $80005
 assign owned_a   = owned_a_r;
 assign owned_b   = owned_b_r;
 assign opt_count = opt_count_r;
@@ -538,12 +553,16 @@ assign rearm_b = arm_wr | disarm_wr |
 always @(posedge clk) begin
     if( rst ) begin
         in_game_r   <= 1'b0;
+        main_state_r <= 8'd0;
+        sub_state_r  <= 8'd0;
         owned_a_r   <= 8'd0;
         owned_b_r   <= 8'd0;
         opt_count_r <= 8'd0;
     end else begin
         if( arm_wr )    in_game_r <= 1'b1;
         if( disarm_wr ) in_game_r <= 1'b0;
+        if( main_state_wr ) main_state_r <= cpu_dout[7:0];
+        if( sub_state_wr )  sub_state_r  <= cpu_dout[7:0];
         if( owned_a_wr ) owned_a_r <= cpu_dout[7:0];
         if( owned_b_wr ) owned_b_r <= cpu_dout[7:0];
         if( opt_wr )     opt_count_r <= cpu_dout[15:8];
@@ -700,6 +719,7 @@ assign pal_cpu_din  = 16'd0;
 assign pal_cpu_we   = 2'b00;
 assign st_dout      = 8'd0;
 assign in_game      = 1'b0;
+assign in_play      = 1'b0;
 assign rearm_a      = 1'b0;
 assign rearm_b      = 1'b0;
 assign owned_a      = 8'd0;
