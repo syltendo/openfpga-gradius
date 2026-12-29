@@ -17,8 +17,12 @@ params:
 
 clocks:
   clk48:
-    - mul: 67
-      div: 1840
+    # Sound Z80 at its real 3.579545 MHz. The inherited
+    # mul: 67 / div: 1840 made the gated-cen pulse run at
+    # half that, 1.79 MHz (same bug as Gradius JP double
+    # countdown, fixed there 2026-12-28; Syl reported broken
+    # Salamander voices 2026-12-29).
+    - freq: 3579545
       gate: [ audio ]
       outputs: [ sndcpu ]
 
@@ -32,6 +36,9 @@ sdram:
       - name: audio       # Z80 program
         addr_width: 15    # 32kB
         data_width: 8
+        # 1kB cache, as on Gradius: with the default 4-byte
+        # block cache, busy gating starves the sound CPU.
+        cache_size: 1kB
     - buses:
       - name: vlm         # VLM5030 voice data
         addr_width: 14    # 16kB

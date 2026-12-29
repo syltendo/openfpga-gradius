@@ -3,7 +3,10 @@
 # (ymsnd 1.2, k007232 0.08, vlm5030 2.50).
 audio:
   rsum: 10k # gain normalization reference; not a claimed PCB load
-  gain: 0.5 # reserve headroom for all three sources playing together
+  # Global gain scales with the VLM pre below so the jtframe
+  # normalization keeps YM/PCM gains identical (30/128, 2/128)
+  # while the filtered voice gets x2.2 compensation.
+  gain: 1.1
   channels:
     # YM2151 (jt51), stereo. MAME routes are 1.2 per side (its note about
     # swapped sides is not applied, same as the MiSTer core).
@@ -29,9 +32,16 @@ audio:
       pre: 0.08
       rc: [{ r: 19.65k, c: 470p }]
     # VLM5030 speech (signed 10-bit, ~8.1kHz sample rate).
-    # Its GX587 band pass (339Hz HP + 339Hz LP) is not modelled; the
-    # MAME route gain for salamand is 2.50.
+    # GX587 band pass is 339Hz HP + 339Hz LP (R60 10k / C37 47n);
+    # rc models the LP half (HP is not expressible here and LP-only
+    # is nearly identical above 300Hz). Without it the raw LPC
+    # staircase sounds saturated/broken (Syl, 2026-12-29). pre is
+    # the MAME route 2.50 x2.2 insertion-loss compensation,
+    # measured on simulated phrases; global gain scales with it
+    # so YM/PCM levels do not move. Never dcrm: the channel is
+    # signed and jtframe_dcrm assumes unsigned input.
     - name: vlm
       data_width: 10
       rsum: 10k
-      pre: 2.5
+      pre: 5.5
+      rc: [{ r: 10k, c: 47n }]

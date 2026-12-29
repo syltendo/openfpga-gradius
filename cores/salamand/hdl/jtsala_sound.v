@@ -204,10 +204,15 @@ jt51 u_ym(
 //   parameter latch <= data written at 0xD000
 //   control latch   <= data[2:0] written at 0xF000 (bit0 RST, bit1 ST,
 //                      bit2 VCU: 1 = data read from voice ROM, 0 = param)
-// The voice ROM is read through the vlm SDRAM bus: whenever the address
-// presented by the chip has no latched byte yet, a bus request is issued
-// and the returned byte is held for the chip.
-// ---------------------------------------------------------------------------
+// The voice ROM is read through the vlm SDRAM bus with the same
+// handshake as the other jtframe VLM5030 cores (ddrbl, sbaskt):
+// chip select follows /ME, the data mux follows /ME, and the chip
+// oscillator enable is gated until SDRAM delivers the byte. The
+// previous request latch fired on any o_a change (including the
+// PCM audio bits o_a carries while /ME=1), ignored address
+// changes while pending, and never gated i_oscen, so the chip
+// sampled stale/wrong LPC bytes: saturated, broken voices
+// (Syl, 2026-12-29).
 
 reg [7:0] vlm_param_latch;
 reg [2:0] vlm_ctrl_latch = 3'b000;
@@ -220,37 +225,16 @@ end
 wire        vlm_busy;
 wire [15:0] vlm_a_full;
 wire        vlm_me_n;
-wire [7:0]  vlm_di = vlm_ctrl_latch[2] ? vlmrom_q : vlm_param_latch;
+wire [7:0]  vlm_di = ~vlm_me_n ? vlm_data : vlm_param_latch;
+wire        vlm_ceng = cen_3p5 & (vlm_me_n | vlm_ok);
 
-reg  [13:0] vlm_req_addr;
-reg  [ 7:0] vlmrom_q;
-reg         vlm_pending, vlm_have;
-
-assign vlm_addr = vlm_req_addr;
-assign vlm_cs   = vlm_pending;
-
-always @(posedge clk) begin
-    if (rst) begin
-        vlm_pending  <= 1'b0;
-        vlm_have     <= 1'b0;
-        vlm_req_addr <= 14'd0;
-        vlmrom_q     <= 8'd0;
-    end else if (vlm_pending) begin
-        if (vlm_ok) begin
-            vlmrom_q    <= vlm_data;
-            vlm_pending <= 1'b0;
-            vlm_have    <= 1'b1;
-        end
-    end else if (!vlm_have || vlm_a_full[13:0] != vlm_req_addr) begin
-        vlm_req_addr <= vlm_a_full[13:0];
-        vlm_pending  <= 1'b1;
-    end
-end
+assign vlm_addr = vlm_a_full[13:0];
+assign vlm_cs   = ~vlm_me_n;
 
 /* verilator lint_off PINCONNECTEMPTY */
 vlm5030_gl u_vlm5030(
     .i_clk   (clk),
-    .i_oscen (cen_3p5),
+    .i_oscen (vlm_ceng),
     .i_rst   (vlm_ctrl_latch[0]),
     .i_start (vlm_ctrl_latch[1]),
     .i_vcu   (1'b0),
@@ -277,8 +261,9 @@ vlm5030_gl u_vlm5030(
 //   here (same as Salamander_sound.v). The audio path is unaffected.
 // - Register reads are disabled (i_RD_n = 1), as in Salamander_sound.v.
 // - The volume latch is external to the chip: o_SLEV_n strobes it.
-// - Sample ROM reads go through the k007232 SDRAM bus with the same
-//   request/latch scheme as the VLM bus above.
+// - Sample ROM reads go through the k007232 SDRAM bus with a
+//   request/latch scheme; its two-block cache matches the two
+//   PCM streams, so it is left as is.
 // ---------------------------------------------------------------------------
 
 wire [16:0] pcmrom_addr;
