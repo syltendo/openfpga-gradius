@@ -273,8 +273,37 @@ assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0
 // register reads Off; combinational on the inputs, so a change
 // applies live at menu close. The Power-Up button is never
 // pulsed by this gate.
-wire turbo_shot    = turbo_shot_on;
-wire turbo_missile = turbo_missile_on;
+// Turbo only during real gameplay: shadow the program mode
+// byte $60001 and sub-state $60005 (JP addon RAM $70001 /
+// $70005; same values in Nemesis US, Nemesis World and
+// Gradius JP, Musashi-verified 2026-12-29). Real gameplay is
+// mode 2 / sub-state 4 only; mode 0 is attract/title/ranking
+// (name entry included), mode 1 is the demo (its gameplay
+// also reaches sub-state 4, hence the mode check), mode 2
+// sub-states 0-3 are init and 6/7 the death, continue
+// countdown and game-over sequence. Outside gameplay
+// Shot/Missile read as a plain steady press, so entering a
+// name at Game Over is one press per letter again (Syl,
+// 2026-12-29, same fix as Salamander). Odd bytes: low lane
+// of the $60000/$60004 words. The Power-Up button is never
+// pulsed by this gate, in or out of gameplay.
+reg  [ 7:0] mode_r, sub_state_r;
+wire        in_play = mode_r == 8'd2 & sub_state_r == 8'd4;
+wire        mode_wr = ( ram_lo_we   & ~jp_mode & cpu_addr == 23'h30000 ) |
+                      ( addon_lo_we &  jp_mode & cpu_addr == 23'h38000 );
+wire        sub_state_wr = ( ram_lo_we   & ~jp_mode & cpu_addr == 23'h30002 ) |
+                           ( addon_lo_we &  jp_mode & cpu_addr == 23'h38002 );
+always @(posedge clk) begin
+    if( rst ) begin
+        mode_r      <= 8'd0;
+        sub_state_r <= 8'd0;
+    end else begin
+        if( mode_wr )      mode_r      <= cpu_dout[7:0];
+        if( sub_state_wr ) sub_state_r <= cpu_dout[7:0];
+    end
+end
+wire turbo_shot    = in_play & turbo_shot_on;
+wire turbo_missile = in_play & turbo_missile_on;
 
 reg  [18:0] turbo_cnt;
 always @(posedge clk) begin
