@@ -113,8 +113,9 @@ wire        fast_cpu = status[21];
 // stretch below; the status register keeps the selection
 // across the internal reset, and the original title/attract
 // flow with manual coin/Start is unchanged. Weapon Assist,
-// Hitbox, Fast Mode, Player 1 is and Konami Code stay live
-// with no reboot. The substitution itself lives in
+// Hitbox, Fast Mode and Konami Code stay live with no
+// reboot; Player 1 is reboots too (below). The substitution
+// itself lives in
 // jtsala_main (armed by a new game start, applied to the init
 // clears of the stage/loop bytes).
 wire  [2:0] start_stage = status[24:22]; // 0 = stage 1 .. 5 = stage 6
@@ -126,6 +127,10 @@ wire  [1:0] start_loop  = status[26:25]; // 0 = loop 1 .. 3 = loop 4
 // Life Force (Japan), the Lord British power-up bar order).
 // The status != 0 guard keeps the pre-write state (shell
 // register at zero) on Vic Viper, never swapped by accident.
+// Changing Player 1 is REBOOTS to attract too (Syl,
+// 2026-12-29: not live), via the same watch as Start
+// Stage/Loop below, on the decoded ship_swap so the first
+// PocketOS write at the Vic Viper default never triggers.
 // Hitbox (interact id 26, status[18] + status[19]), both
 // ACTIVE-HIGH, three choices reusing the Small Hitbox id so
 // saved values migrate by index (Off -> Normal, On -> Small):
@@ -174,23 +179,24 @@ wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'hffe2_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
-// Start Stage/Loop reboot watch (see the setting comment
-// above): any change of the status stage/loop field pulses
-// the same stretched reset as a DIP change, so the game
-// reboots to attract and the selection applies at the next
-// manual coin/Start. prev powers on at Stage 1 / Loop 1,
-// matching the non-persistent defaults and the pre-write
-// status=0 state, so the first PocketOS status write (stage
-// and loop at their defaults) never triggers. prev tracks
-// every cycle, including during the stretch, so one change
-// reboots exactly once. Other QoL fields are outside the
-// watched bits: Weapon Assist/Hitbox/Fast/Player 1 is/Konami
-// changes never reboot.
-reg  [4:0] stage_loop_prev = 5'd0;
+// Start Stage/Loop + Player 1 is reboot watch (see the
+// setting comments above): any change of the status
+// stage/loop field or of the decoded ship_swap pulses the
+// same stretched reset as a DIP change, so the game reboots
+// to attract and the selection applies at the next manual
+// coin/Start. prev powers on at Stage 1 / Loop 1 / Vic
+// Viper, matching the defaults and the pre-write status=0
+// state, so the first PocketOS status write at defaults
+// never triggers. prev tracks every cycle, including during
+// the stretch, so one change reboots exactly once. Other
+// QoL fields are outside the watched bits: Weapon Assist,
+// Hitbox, Fast Mode and Konami Code changes never reboot.
+reg  [5:0] stage_loop_prev = 6'd0;
 wire       stage_loop_changed =
-    { start_loop, start_stage } != stage_loop_prev;
+    { ship_swap, start_loop, start_stage } != stage_loop_prev;
 
-always @(posedge clk) stage_loop_prev <= { start_loop, start_stage };
+always @(posedge clk)
+    stage_loop_prev <= { ship_swap, start_loop, start_stage };
 
 // Warm-reset stretching, same lesson as the Gradius JP board: a DIP
 // change in Core Settings only pulses the shell reset briefly, and the
