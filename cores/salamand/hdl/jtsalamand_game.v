@@ -105,9 +105,16 @@ wire        fast_cpu = status[21];
 // Start Stage (interact id 22, status[24:22]) and Start Loop
 // (interact id 23, status[26:25]), both ACTIVE-HIGH with
 // 0 = stage 1 / loop 1 (also the pre-write status=0 state).
-// Non-persistent, read at the next game start; changing them
-// no longer reboots, the original title/attract flow and manual
-// coin/Start are unchanged. The substitution itself lives in
+// Non-persistent, read at the next game start. Changing them
+// REBOOTS to attract, like a DIP change (Syl, 2026-12-29:
+// live Stage/Loop appeared to do nothing; reboot attract is
+// the accepted semantics, same as Toaplan's truxton_reset
+// stage watch). The edge detector is with the warm-reset
+// stretch below; the status register keeps the selection
+// across the internal reset, and the original title/attract
+// flow with manual coin/Start is unchanged. Weapon Assist,
+// Hitbox, Fast Mode, Player 1 is and Konami Code stay live
+// with no reboot. The substitution itself lives in
 // jtsala_main (armed by a new game start, applied to the init
 // clears of the stage/loop bytes).
 wire  [2:0] start_stage = status[24:22]; // 0 = stage 1 .. 5 = stage 6
@@ -167,6 +174,24 @@ wire        dip_changed = ((dipsw_eff ^ dipsw_prev) & ~32'hffe2_0000) != 32'd0;
 
 always @(posedge clk) dipsw_prev <= dipsw_eff;
 
+// Start Stage/Loop reboot watch (see the setting comment
+// above): any change of the status stage/loop field pulses
+// the same stretched reset as a DIP change, so the game
+// reboots to attract and the selection applies at the next
+// manual coin/Start. prev powers on at Stage 1 / Loop 1,
+// matching the non-persistent defaults and the pre-write
+// status=0 state, so the first PocketOS status write (stage
+// and loop at their defaults) never triggers. prev tracks
+// every cycle, including during the stretch, so one change
+// reboots exactly once. Other QoL fields are outside the
+// watched bits: Weapon Assist/Hitbox/Fast/Player 1 is/Konami
+// changes never reboot.
+reg  [4:0] stage_loop_prev = 5'd0;
+wire       stage_loop_changed =
+    { start_loop, start_stage } != stage_loop_prev;
+
+always @(posedge clk) stage_loop_prev <= { start_loop, start_stage };
+
 // Warm-reset stretching, same lesson as the Gradius JP board: a DIP
 // change in Core Settings only pulses the shell reset briefly, and the
 // game samples the SW3 bits (flip screen, service mode) at boot. On
@@ -181,7 +206,7 @@ reg        rst_stretch     = 1'b0;
 wire       rst_int         = rst | rst_stretch;
 
 always @(posedge clk) begin
-	if( rst || (dip_changed && !rst_int) ) begin
+	if( rst || ((dip_changed || stage_loop_changed) && !rst_int) ) begin
 		rst_stretch_cnt <= 19'h7ffff;
 		rst_stretch     <= 1'b1;
 	end else if( rst_stretch ) begin
