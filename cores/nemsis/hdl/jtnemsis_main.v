@@ -105,12 +105,19 @@ module jtnemsis_main
     input  [ 7:0] joystick2,
     input  [ 1:0] coin,
     input  [ 1:0] cab_1p,
-    input  [23:0] dipsw,
+    input  [23:0] dipsw,       // authentic DIP switches only
+    // Quality-of-life settings, decoded from the status word in
+    // jtnemsis_game (live, no reboot, except Stage/Loop/2P
+    // Controls which reboot to attract there)
+    input  [ 2:0] start_stage_sel, // 0 = stage 1 .. 6 = stage 7
     input  [ 1:0] start_loop,  // 0 = loop 1 .. 2 = loop 3 (3 clamps)
-    input         turbo_missile_on, // Weapon Assist Missile (dipsw bit 29, active-low)
-    input         konami_on,   // Konami Code setting (dipsw bit 26, active-low)
-    input         small_on,    // Hitbox=Small (dipsw bit 27, active-low)
-    input         inv_on,      // Hitbox=Invincible (dipsw bit 28, active-low)
+    input  [ 1:0] dip3_qol,    // DIP3 bits {19,17} as the game read them
+    input         fast_on,     // Fast Mode
+    input         turbo_shot_on,    // Weapon Assist Shot
+    input         turbo_missile_on, // Weapon Assist Missile
+    input         konami_on,   // Konami Code setting
+    input         small_on,    // Hitbox=Small
+    input         inv_on,      // Hitbox=Invincible
     input         pause_btn,   // Pause button (R), pressed level, either pad
     output        paused,      // button pause active (frozen game, image held)
     output        snd_window,  // Konami success sound: unmute in pause
@@ -261,14 +268,13 @@ assign input_mux_a = { 3'b0, ~cab_1p[1], ~cab_1p[0], ~service, ~coin[1], ~coin[0
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
 // Weapon Assist (autofire), exposed as a Core Setting on Pocket
 // through the Interact presets: Off / Turbo Shot / Turbo Missile /
-// Both. Spare DIP bit 19 (the old Turbo Shot+Missile bit) enables
-// Shot autofire and spare bit 29 enables Missile autofire; both
-// are active-low, so the all-ones DIP word (power-on sentinel and
-// the Off default) disables both, and the old saved Turbo On state
-// (bit 19 low) migrates to Both by also pulling bit 29 low in the
-// presets. The Power-Up button is never pulsed by this gate.
-wire turbo_shot    = ~dipsw[19];
-wire turbo_missile = turbo_missile_on; // dipsw bit 29, decoded in the shell
+// Both. Status bits 19 (Shot) and 29 (Missile), active-low,
+// decoded in the shell with a pre-write guard so the zero status
+// register reads Off; combinational on the inputs, so a change
+// applies live at menu close. The Power-Up button is never
+// pulsed by this gate.
+wire turbo_shot    = turbo_shot_on;
+wire turbo_missile = turbo_missile_on;
 
 reg  [18:0] turbo_cnt;
 always @(posedge clk) begin
@@ -308,17 +314,19 @@ wire bomb2 = turbo_shot    ? ( bomb_raw2 | ~turbo_pulse ) : bomb_raw2;
 wire konami_power; // forced Power-up during a Konami grant (below)
 assign input_mux_b = { 1'b0, ~bomb1, ~fire1, ~joystick1[4] | konami_power, ~joystick1[2], ~joystick1[3], ~joystick1[0], ~joystick1[1] };
 assign input_mux_c = { 1'b0, ~bomb2, ~fire2, ~joystick2[4] | konami_power, ~joystick2[2], ~joystick2[3], ~joystick2[0], ~joystick2[1] };
-// DIP3 byte as the game reads it; bits 20-22 carry the Start Stage
-// selection below and are masked back to their idle (all-ones) state
-// so the game only ever sees the three real DIP3 switches.
-// Bit 23 carries the Fast setting (below), masked like 20-22.
-assign input_mux_d = dipsw[23:16] | 8'hf0;
+// DIP3 byte as the game reads it: the top nibble is masked to
+// its idle all-ones state (it carried Start Stage/Fast on the
+// DIP word before the QoL move to the status word), bits 18/16
+// are the real Service Mode field, and bits 19/17 are fed from
+// the status word so the game sees exactly the byte it saw
+// before the move (2P Controls cabinet switch on bit 17).
+assign input_mux_d = { 4'hf, dip3_qol[1], dipsw[18], dip3_qol[0], dipsw[16] };
 
 // --- Gradius Pocket additions (fork-only, not upstream) --------------------
 // Start Stage selection, exposed as a Core Setting on Pocket through
-// the Interact presets, encoded in spare DIP bits 20-22 (active-low,
-// like Weapon Assist: 111 = stage 1, the power-on default, down to
-// 001 = stage 7).
+// the Interact presets, encoded in status bits 20-22 (active-low:
+// 111 = stage 1, the default, down to 001 = stage 7; decoded in
+// the shell, changing it reboots to attract).
 //
 // The game tracks progress as an "area" index at work RAM 0x602cc
 // (word). A game start runs the stage-init sequence at ROM 0x282a:
@@ -355,7 +363,7 @@ assign input_mux_d = dipsw[23:16] | 8'hf0;
 // of 1 to the area index after that is the stage-init increment.
 // Attract/demo, continue and normal area progression never arm the
 // substitution, so they behave exactly as stock.
-wire [2:0] start_stage = ~dipsw[22:20];   // 0 = stage 1 .. 6 = stage 7
+wire [2:0] start_stage = start_stage_sel; // 0 = stage 1 .. 6 = stage 7
 reg  [4:0] start_area;
 reg        start_c1;    // terrain buffer select of previous boss area
 reg  [7:0] start_d0;    // load record index of previous boss area
@@ -401,9 +409,9 @@ wire disarm_wr = ~lds_n &
       (addon_wr & ((cpu_addr == 23'h38002 & cpu_dout[7:0] >= 8'd4) |
                    (cpu_addr == 23'h38021 & cpu_dout[7:0] == 8'd0))) );
 
-// Start Loop selection (dipsw bits 25:24, active-high, 0 = loop 1
-// so existing default/persisted words already mean stock; the
-// all-ones pre-write sentinel is guarded in jtnemsis_game).
+// Start Loop selection (status bits 25:24, active-high, 0 = loop 1,
+// also the pre-write status=0 state; changing it reboots to
+// attract in the shell).
 // Gradius has no loop variable: difficulty derives from the
 // stages-completed counter at 0x602d7 (JP 0x702d7), cleared at
 // player init and incremented once per stage clear. Presetting
@@ -580,15 +588,10 @@ assign data_n = konami_snd_data_n;
 // Hitbox Normal/Small/Invincible (see jtnemsis_hitbox.v):
 // substitutes ship collision window immediates (Small) or
 // death-branch words (Invincible) on the CPU data bus while a
-// game is running. Small is latched at new-game and at each
-// spawn/respawn (ship state byte 0x60800, JP 0x70800, written
-// with 1), so a mid-life toggle applies at the next respawn;
-// Invincible follows the setting at once in game so it can
-// always be left. Attract/demo and the boot ROM checksum
-// stay stock either way.
-wire spawn_wr = ~uds_n & cpu_dout[15:8] == 8'd1 &
-    ( (ram_wr   & cpu_addr == 23'h30400) |
-      (addon_wr & cpu_addr == 23'h38400) );
+// game is running. Both follow the setting at once in game,
+// mid-life included (the immediates are re-fetched on every
+// collision run), and back to Normal just as fast. Attract/
+// demo and the boot ROM checksum stay stock either way.
 jtnemsis_hitbox u_hitbox(
     .rst           ( rst                             ),
     .clk           ( clk                             ),
@@ -597,7 +600,6 @@ jtnemsis_hitbox u_hitbox(
     .jp_mode       ( jp_mode                         ),
     .arm_wr        ( arm_wr                          ),
     .flag_clear_wr ( flag_wr & cpu_dout[7:0] == 8'd0 ),
-    .spawn_wr      ( spawn_wr                        ),
     .rnw           ( rnw                             ),
     .cpu_addr      ( cpu_addr                        ),
     .din_raw       ( cpu_din_raw                     ),
@@ -757,8 +759,8 @@ end
 // ** Dual 4-Line to 1-Line Data Selector/Multiplexer **
 // ** [LS153] @ 16E                                   **
 // --- Gradius Pocket addition: Fast setting ---------------------------
-// Spare DIP bit 23, active-low like Weapon Assist / Start Stage:
-// 1 = Off (power-on default, stock timing), 0 = On.
+// Fast Mode setting (status bit 23, active-low, decoded in the
+// shell; live, no reboot): Off = stock timing.
 // On = CPU at 1.625x (see jtnemsis_gx400_cen, wired in the game
 // shell from the same bit) plus zero-wait DTACK for the RAM/IO region
 // below. Stock, that region waits for the next clk6 edge (the 17E top
@@ -767,7 +769,7 @@ end
 // on Salamander. PROM still waits for SDRAM, scroll/object and
 // video/char RAM keep their video-timed paths. Game speed is
 // frame-locked, so this only recovers dropped frames.
-wire fast_cpu = ~dipsw[23];
+wire fast_cpu = fast_on;
 assign dtack_other_n = fast_cpu ? lanes_idle : dtack_other_ff_n;
 
 always @(*) begin

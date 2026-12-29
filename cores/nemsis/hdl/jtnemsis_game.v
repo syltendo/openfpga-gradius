@@ -126,12 +126,93 @@ wire        rst_int;
 wire        sram_clr;
 wire [13:0] sram_clr_addr;
 
+// ---------------------------------------------------------------------------
+// Quality-of-life settings live on the STATUS word (interact
+// 0xFB000000), not the DIP word, since 2026-12-29 (Syl: align
+// with Salamander/Toaplan). PocketOS rewrites the interact
+// registers on any Core Settings change and the shell pulses a
+// reset whenever the DIP word changes (jtframe_pocket_cfg
+// dipsw_rst, no bit exclusion); Start Stage/Loop are not even
+// persistent, so their UI value falls back to 1/1 when the menu
+// reopens and a DIP-carried QoL field rebooted the game even
+// when only Weapon Assist or Hitbox was touched (Salamander
+// hardware lesson, same day). The DIP word now carries only the
+// authentic switches (Coinage, Difficulty, Lives, Bonus Life,
+// Demo Sounds, Service Mode), with disjoint preset masks, so a
+// PocketOS rewrite leaves it bit-identical. The QoL fields keep
+// their exact bit positions, values, masks, option order and
+// defaults -- only the interact address moves 0xFA -> 0xFB --
+// and saved choices are option indices by id, so no Settings
+// migration is needed. Uncovered DIP bits (17, 19-29) compose
+// to 1, their old idle state.
+// All QoL fields are active-low except Start Loop, and the
+// status register powers on at zero, so every decode carries a
+// status != 0 guard: pre-write reads Stage 1, Loop 1, 2P
+// Shared, Weapon Assist Off, Hitbox Normal, Fast Off and
+// Konami Code Off. The composed status word can never be zero
+// (the Start Stage field is 111..001), so the guard releases
+// permanently at the first PocketOS write, where the Konami
+// Code default (On, bit 26 low) then applies.
+wire        qol_written    = status != 32'd0;
+wire [ 2:0] start_stage_sel = qol_written ? ~status[22:20] : 3'd0; // 0 = stage 1 .. 6 = stage 7
+wire [ 1:0] start_loop_sel  = status[25:24]; // 0 = loop 1 (also pre-write)
+wire        dual_2p         = qol_written & ~status[17]; // 2P Controls Dual
+wire        fast_on         = qol_written & ~status[23]; // Fast Mode On
+wire        konami_on       = qol_written & ~status[26]; // Konami Code On
+wire        small_on        = qol_written & ~status[27]; // Hitbox Small
+wire        inv_on          = qol_written & ~status[28]; // Hitbox Invincible
+wire        turbo_shot_on   = qol_written & ~status[19]; // Weapon Assist Shot
+wire        turbo_missile_on = qol_written & ~status[29]; // Weapon Assist Missile
+// DIP3 byte bits the game reads for the 2P Controls cabinet
+// switch (bit 17) and the old Weapon Assist Shot bit (19),
+// preserved exactly as the game saw them on the DIP word.
+wire [ 1:0] dip3_qol = { qol_written ? status[19] : 1'b1,
+                         qol_written ? status[17] : 1'b1 };
+
+// Start Stage, Start Loop and 2P Controls define how the next
+// game starts, so changing them reboots to attract (Syl,
+// 2026-12-29, like Salamander Stage/Loop/Player 1 is and
+// Toaplan's truxton_reset watch); the selection stays in the
+// status register and applies at the next manual coin/Start.
+// Weapon Assist, Hitbox, Fast Mode and Konami Code are outside
+// the watched field and apply live with no reboot. prev powers
+// on at Stage 1 / Loop 1 / Shared, matching the defaults and
+// the guarded pre-write decode, so the first PocketOS write at
+// defaults never triggers, and an identical rewrite never
+// retriggers. A saved 2P Dual does trigger once at cold
+// launch, absorbed by the download/boot reset. Note: Stage/
+// Loop are non-persistent, so reopening the menu after a
+// Stage != 1 session rewrites 1/1 and changing another setting
+// then reboots to attract once (same as Toaplan/Salamander).
+// The reboot is stretched to ~10 ms here (the Nemesis boards
+// have no stretch of their own) and fed to jtnemsis_jp_reset,
+// which adds the JP stretch and shared-RAM clear and never
+// swallows it as a settings-write pulse.
+reg  [ 5:0] qol_watch_prev = 6'd0;
+wire        qol_watch_changed =
+    { dual_2p, start_loop_sel, start_stage_sel } != qol_watch_prev;
+reg  [18:0] qol_rst_cnt = 19'd0;
+reg         qol_rst     = 1'b0;
+always @(posedge clk) begin
+    qol_watch_prev <= { dual_2p, start_loop_sel, start_stage_sel };
+    if( qol_watch_changed ) begin
+        qol_rst_cnt <= 19'h7ffff;
+        qol_rst     <= 1'b1;
+    end else if( qol_rst ) begin
+        if( qol_rst_cnt == 19'd0 )
+            qol_rst <= 1'b0;
+        else
+            qol_rst_cnt <= qol_rst_cnt - 19'd1;
+    end
+end
+
 jtnemsis_jp_reset u_jp_reset(
 	.clk           ( clk           ),
 	.rst           ( rst           ),
 	.jp_mode       ( jp_mode       ),
 	.dl_start      ( dl_start      ),
 	.dipsw         ( dipsw         ),
+	.rst_qol       ( qol_rst       ),
 	.rst_int       ( rst_int       ),
 	.sram_clr      ( sram_clr      ),
 	.sram_clr_addr ( sram_clr_addr )
@@ -152,7 +233,7 @@ wire        main_sram_we   = sram_clr ? 1'b1          : snd_sram_we;
 jtnemsis_gx400_cen u_cen(
 	.clk                 ( clk               ),
 	.vsync60             ( 1'b0              ),
-	.cpu_fast           ( ~dipsw[23]        ), // Fast On
+	.cpu_fast           ( fast_on           ), // Fast Mode, live on status word
 	.cen_12              ( pxl2_cen          ),
 	.cen_6               ( pxl_cen           ),
 	.cen_6b              ( pxl_cenb          ),
@@ -311,11 +392,15 @@ jtnemsis_main u_main(
 	.coin                ( coin[1:0]        ),
 	.cab_1p              ( cab_1p[1:0]      ),
 	.dipsw               ( dipsw[23:0]      ),
-	.start_loop          ( dipsw == 32'hffff_ffff ? 2'd0 : dipsw[25:24] ), // Start Loop, 0 = loop 1
-	.konami_on           ( dipsw != 32'hffff_ffff & ~dipsw[26] ), // Konami Code On (active-low, pre-write sentinel = Off)
-	.small_on            ( ~dipsw[27] ), // Hitbox=Small (active-low, Normal default incl. pre-write sentinel)
-	.inv_on              ( ~dipsw[28] ), // Hitbox=Invincible (active-low, Normal default incl. pre-write sentinel)
-	.turbo_missile_on    ( ~dipsw[29] ), // Weapon Assist Missile (active-low, Off default incl. pre-write sentinel)
+	.start_stage_sel     ( start_stage_sel   ), // 0 = stage 1 .. 6 = stage 7 (status word)
+	.start_loop          ( start_loop_sel    ), // 0 = loop 1 (status word)
+	.dip3_qol            ( dip3_qol          ), // DIP3 bits 19/17 as the game read them
+	.fast_on             ( fast_on           ), // Fast Mode (status word, live)
+	.konami_on           ( konami_on         ), // Konami Code (status word, live)
+	.small_on            ( small_on          ), // Hitbox Small (status word, live)
+	.inv_on              ( inv_on            ), // Hitbox Invincible (status word, live)
+	.turbo_shot_on       ( turbo_shot_on     ), // Weapon Assist Shot (status word, live)
+	.turbo_missile_on    ( turbo_missile_on  ), // Weapon Assist Missile (status word, live)
 	.pause_btn           ( ~joystick1[8] | ~joystick2[8] ), // Pause on R (button 5), either pad
 	.paused              ( paused              ),
 	.snd_window          ( snd_window          ),

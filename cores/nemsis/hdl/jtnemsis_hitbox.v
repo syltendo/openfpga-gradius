@@ -57,36 +57,34 @@ from the maindata image (CPU byte = image offset + 0xbb00,
 cross-checked against the known Small immediate sites and
 the absolute jsr targets in the code).
 
-Arming mirrors the Salamander semantics for Small. The
-setting is latched at new-game (in-game flag 0x60042 /
-JP 0x70042 written with 1) and at every ship spawn (state
-byte 0x60800 / JP 0x70800 written with 1) while a game is
-running, so toggling it mid-life takes effect at the next
-respawn, never mid-life, and attract/demo keeps the stock
-window. Game over (flag written with 0) clears it. Because
-the substitution is inert outside a running game, the boot
-ROM checksum and the service-mode ROM test always read the
-stock program -- patching the ROM itself would fail the
-checksum (verified in simulation).
-
-Invincible is deliberately not spawn-latched: it follows
-the setting immediately while a game is running (armed),
-in both directions. A spawn latch would trap the player:
-leaving Invincible mid-life could never take effect,
-because an invincible ship never respawns. Attract/demo
-stays stock because armed is clear there. The Konami Code
-grant does not respawn the ship, so it changes neither the
-latched Small size nor the once-per-life grant state; in
-Invincible that means one grant until the setting changes
-or the game ends.
+Arming: the substitution is live only while a game is
+running (in-game flag 0x60042 / JP 0x70042 written with 1
+arms it, written with 0 at game over clears it), so
+attract/demo keeps the stock window and the boot ROM
+checksum and service-mode ROM test always read the stock
+program -- patching the ROM itself would fail the checksum
+(verified in simulation). Within a running game both Small
+and Invincible follow the setting immediately, mid-life
+included, in both directions: the collision immediates and
+death-branch words are re-fetched from the bus on every
+collision run, so this is read-side substitution, not the
+spawn-latched Small of the first version (Syl, 2026-12-29:
+align with Salamander live Hitbox; a mid-life toggle that
+only applies at the next respawn reads as not live, and a
+spawn latch on Invincible could never be left at all). The
+Konami Code grant does not respawn the ship, so it changes
+neither the window size nor the once-per-life grant state;
+in Invincible that means one grant until the setting
+changes or the game ends.
 
 Menu encoding (interact id 1021, reused from the former
 Small Hitbox Off/On so a saved Off reads as Normal and a
-saved On as Small): dipsw bit 27 low = Small, bit 28 low =
-Invincible, both high = Normal (default). The pre-write
-all-ones sentinel is therefore Normal, and the composed
-default DIP word is unchanged from the Off/On candidate,
-since bit 28 was previously uncovered and composed to 1.
+saved On as Small): status bit 27 low = Small, bit 28 low =
+Invincible, both high = Normal (default), decoded in the
+shell with a pre-write guard so the zero status register
+reads Normal. The setting lives on the status word since
+2026-12-29 so changing it never reboots (see
+jtnemsis_game).
 
 (c) 2026 Sylvain Joly.
 SPDX-License-Identifier: GPL-3.0-only
@@ -98,12 +96,11 @@ SPDX-License-Identifier: GPL-3.0-only
 module jtnemsis_hitbox(
     input         rst,
     input         clk,
-    input         small_on,     // Hitbox=Small (dipsw bit 27, active-low)
-    input         inv_on,       // Hitbox=Invincible (dipsw bit 28, active-low)
+    input         small_on,     // Hitbox=Small (status bit 27, decoded in shell)
+    input         inv_on,       // Hitbox=Invincible (status bit 28, decoded in shell)
     input         jp_mode,
     input         arm_wr,       // in-game flag written with 1 (new game)
     input         flag_clear_wr,// in-game flag written with 0 (game over/attract)
-    input         spawn_wr,     // ship state byte written with 1 (spawn/respawn)
     input         rnw,          // CPU read cycle
     input  [23:1] cpu_addr,
     input  [15:0] din_raw,
@@ -113,26 +110,19 @@ module jtnemsis_hitbox(
 );
 
 reg armed;
-reg active;
-assign small_active = active;
-// Invincible follows the setting at once in game (see header:
-// a spawn latch could never be left), attract stays stock.
-assign inv_active = armed & inv_on;
+// Both follow the setting at once in game, mid-life included
+// (read-side substitution, see header); attract stays stock
+// because armed is clear there.
+assign small_active = armed & small_on;
+assign inv_active   = armed & inv_on;
 
 always @(posedge clk) begin
-    if( rst ) begin
-        armed  <= 1'b0;
-        active <= 1'b0;
-    end else if( flag_clear_wr ) begin
-        armed  <= 1'b0;
-        active <= 1'b0;
-    end else begin
-        if( arm_wr ) begin
-            armed  <= 1'b1;
-            active <= small_on;
-        end else if( spawn_wr )
-            active <= armed & small_on;
-    end
+    if( rst )
+        armed <= 1'b0;
+    else if( flag_clear_wr )
+        armed <= 1'b0;
+    else if( arm_wr )
+        armed <= 1'b1;
 end
 
 // Substitution sites, word addresses (byte address >> 1). Each
@@ -170,7 +160,7 @@ always @(*) begin
                 default: ;
             endcase
         end
-    end else if( rnw & active ) begin
+    end else if( rnw & small_active ) begin
         if( jp_mode ) begin
             case( cpu_addr )
                 23'h0f8ce, 23'h0f939:

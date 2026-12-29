@@ -54,15 +54,27 @@ You can read the whole license file at http://www.gnu.org/licenses/
 // settings word has arrived and stayed stable for ~85ms (the
 // stability wait also absorbs a composition delivered as several
 // clustered writes, each of which would otherwise reboot the
-// game). The composed word can never be all ones -- Start Loop
-// never encodes 2'b11 and the fixed Flip Screen bit is 0 -- so
-// the sentinel is an unambiguous "not written yet" marker. A
+// game). The composed word can never be all ones (see the
+// Service Mode bit below), so the sentinel is an unambiguous
+// "not written yet" marker. A
 // five-second timeout after the shell reset falls bounds the
 // hold if no settings word ever arrives; the game then boots on
 // the sentinel exactly as before. The hold is one-shot: warm
 // resets (a settings change in the menu) already have a composed
 // word and are not delayed. Nemesis mode is not held, so the US
 // and World boards keep their exact previous boot timing.
+//
+// Quality-of-life settings live on the status word since
+// 2026-12-29, so the DIP word carries only the authentic
+// switches and a QoL change never pulses the shell reset.
+// Start Stage/Loop and 2P Controls reboot to attract through
+// the rst_qol input instead (watch in jtnemsis_game): it is
+// ORed in after the settings-write swallow below, so it is
+// never mistaken for a late PocketOS composition, and it gets
+// the same JP stretch and shared-RAM clear as a DIP change.
+// The composed DIP word can still never be all ones: the
+// Service Mode field mask clears bit 10 and neither of its
+// values sets it, so the sentinel stays unambiguous.
 
 `default_nettype none
 
@@ -77,6 +89,7 @@ module jtnemsis_jp_reset #(
     input         jp_mode,
     input         dl_start,   // new ROM download begins
     input  [31:0] dipsw,      // composed Core Settings word
+    input         rst_qol,    // Stage/Loop/2P reboot watch (status word)
     output        rst_int,    // reset for main/sound/video boards
     // Shared RAM clear engine, muxed over the Z80-side port in the
     // game shell while the JP reset is held (Z80 is in reset then)
@@ -113,7 +126,7 @@ wire       swallow_now = jp_mode & boot_done &
                          guard_cnt != 31'd0 &
                          guard_cnt < 31'd1_228_800_000 &
                          dip_age < 13'd4096;
-wire       rst_eff   = rst & ~swallow & ~swallow_now;
+wire       rst_eff   = (rst & ~swallow & ~swallow_now) | rst_qol;
 
 assign rst_int       = rst_eff | cold_hold | (jp_mode & stretch);
 assign sram_clr      = jp_mode & rst_int;
