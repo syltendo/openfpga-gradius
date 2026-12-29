@@ -1,7 +1,8 @@
 # GX400 audio sources and the board's switched analog filters.
 audio:
   rsum: 10k # gain normalization reference; not a claimed PCB load
-  gain: 0.5 # reserve headroom for all four sources playing together
+  gain: 0.3 # Syl 2026-12-29: loud vs Salamander/Vulcan; -4.4 dB,
+  # ay8e 0.30 / ay7e 0.22 (Salamander ym 0.24), sum 0.64 FS
   channels:
     # Each AY output is already summed by jt49. Preserve the gain balance
     # measured in the original core after applying the board's input resistors.
