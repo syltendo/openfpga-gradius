@@ -34,6 +34,7 @@ module power_boost_gate (
     input jpn_game,
     input boot_done,
     input credit_arm,
+    input credit_seen,
     input feat_wr_lo,
     input feat_wr_hi,
     input [15:0] feat_addr,
@@ -51,7 +52,7 @@ wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
 wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
 wire vs_wr = world_any_wr & (world_any_val == 8'd6);
 wire normal_wr = world_any_wr & (world_any_val == 8'd0) &
-                 (boot_done | ~world_game);
+                 (boot_done | ~world_game) & credit_seen;
 
 wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
                   ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
@@ -341,6 +342,7 @@ wire [ 7:0] feat_hi     = cpu_mem_out[15:8];
 reg  [ 7:0] credits_shadow [0:3];
 reg         world_armed    = 1'b0;
 reg         boot_done      = 1'b0;
+reg         credit_seen    = 1'b0;
 integer fi;
 initial begin
     for (fi=0; fi<4; fi=fi+1)
@@ -445,8 +447,9 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 // Session gate: armed when a credit is consumed (same
 // BCD-decrement detection as Start World, boot-gated on
 // the World sets) and re-armed when the world byte is
-// written 0, which is how every Normal game announces
-// itself before its player init burst. The world=0
+// written 0 after a credit has been inserted, which is
+// how every Normal game announces itself before its
+// player init burst. The world=0
 // re-arm matters on the World sets, where the mode
 // flow can write world=6 (the Vs announcement) after
 // the credit is consumed and before Normal init, which
@@ -475,6 +478,7 @@ power_boost_gate u_power_boost_gate (
     .boot_done   ( boot_done   ),
     .credit_arm  ( credits_wr & (boot_done | ~world_game) &
                    credits_consumed ),
+    .credit_seen ( credit_seen ),
     .feat_wr_lo  ( feat_wr_lo  ),
     .feat_wr_hi  ( feat_wr_hi  ),
     .feat_addr   ( feat_addr   ),
@@ -499,12 +503,16 @@ always @(posedge clk_sys) begin
     if (!reset_n) begin
         world_armed    <= 1'b0;
         boot_done      <= 1'b0;
+        credit_seen    <= 1'b0;
         for (fi=0; fi<4; fi=fi+1)
             credits_shadow[fi] <= 8'd0;
     end else begin
         if (world_wr_w & ~world_armed)
             boot_done <= 1'b1;
         if (credits_wr) begin
+            if ((boot_done | ~world_game) &
+                (credits_val > credits_old))
+                credit_seen <= 1'b1;
             if ((boot_done | ~world_game) & credits_consumed)
                 world_armed <= 1'b1;
             credits_shadow[credits_idx] <= credits_val;

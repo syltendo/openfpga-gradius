@@ -7,7 +7,7 @@
 `timescale 1ns/1ps
 module tb_power_boost_gate;
 reg clk=0, reset_n=0, power_boost=1;
-reg world_game=0, dyn_game=0, jpn_game=0, boot_done=0, credit_arm=0;
+reg world_game=0, dyn_game=0, jpn_game=0, boot_done=0, credit_arm=0, credit_seen=0;
 reg feat_wr_lo=0, feat_wr_hi=0;
 reg [15:0] feat_addr=0;
 reg [7:0] feat_lo=0, feat_hi=0;
@@ -17,7 +17,7 @@ integer errors=0;
 power_boost_gate dut(
     .clk_sys(clk), .reset_n(reset_n), .power_boost(power_boost),
     .world_game(world_game), .dyn_game(dyn_game), .jpn_game(jpn_game),
-    .boot_done(boot_done), .credit_arm(credit_arm),
+    .boot_done(boot_done), .credit_arm(credit_arm), .credit_seen(credit_seen),
     .feat_wr_lo(feat_wr_lo), .feat_wr_hi(feat_wr_hi),
     .feat_addr(feat_addr), .feat_lo(feat_lo), .feat_hi(feat_hi),
     .boost_armed(boost_armed),
@@ -62,6 +62,9 @@ initial begin
     wr_lo(16'h0B2A, 8'd0);
     check(boost_armed===0, "world boot world=0 does not arm");
     boot_done=1;
+    wr_lo(16'h0B2A, 8'd0);
+    check(boost_armed===0, "world attract world=0 no coin no arm");
+    credit_seen=1;
     credit_arm=1; tick; credit_arm=0;
     check(boost_armed===1, "world credit arms");
     wr_lo(16'h0B2A, 8'd6);
@@ -82,7 +85,7 @@ initial begin
     power_boost=1;
 
     // ---- Dynablaster layout (no Vs) ----
-    world_game=0; dyn_game=1; boot_done=0; do_reset;
+    world_game=0; dyn_game=1; boot_done=0; credit_seen=1; do_reset;
     wr_hi(16'h0B1E, 8'd0);
     check(boost_armed===1, "dyn normal world=0 arms");
     probe_lo(16'h0BBE, 8'd2, 1, 0, "dyn P1 flame 2->3");
