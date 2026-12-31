@@ -106,20 +106,24 @@ assign dtack = (~rom_cs | rom_ok) & tilesys_rom_dtack & (~obj_wait | obj_ok);
 // ------------------------------------------------------------------ inputs
 // MAME's ports, active low (decoryah's in_p1/in_p2/dsw3 composition).
 // jtframe joystick bits: 0 right, 1 left, 2 down, 3 up, 4/5/6 the
-// buttons; already active low. Starts/coins/service are active high.
+// buttons; already active low. Starts/coins/service from jtframe
+// are active low too, so they pass through without inversion:
+// inverting them made both Starts (and both coins and service)
+// read as permanently pressed, auto-starting 2P in Free Play and
+// 1P on the first coin (Syl, 2026-12-31).
 // One Shoot line on the board: any of the three button bits fires it
 // (active-low AND), and it feeds all three of MAME's button bits.
 wire shoot1 = joystick1[4] & joystick1[5] & joystick1[6];
 wire shoot2 = joystick2[4] & joystick2[5] & joystick2[6];
-wire [7:0] in_p1 = { ~cab_1p[0],
+wire [7:0] in_p1 = { cab_1p[0],
                      shoot1, shoot1, shoot1,
                      joystick1[2], joystick1[3], joystick1[0], joystick1[1] };
-wire [7:0] in_p2 = { ~cab_1p[1],
+wire [7:0] in_p2 = { cab_1p[1],
                      shoot2, shoot2, shoot2,
                      joystick2[2], joystick2[3], joystick2[0], joystick2[1] };
 wire [7:0] dsw1  = dipsw[ 7: 0];
 wire [7:0] dsw2  = dipsw[15: 8];
-wire [7:0] dsw3  = { dipsw[23:20], 1'b1, ~service, ~coin[1], ~coin[0] };
+wire [7:0] dsw3  = { dipsw[23:20], 1'b1, service, coin[1], coin[0] };
 
 reg [7:0] port_q;
 always @(posedge clk) begin

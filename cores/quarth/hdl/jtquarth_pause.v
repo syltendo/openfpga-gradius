@@ -25,7 +25,7 @@ module jtquarth_pause(
     input         pause_btn,  // R pressed level, either pad
     input         dip_pause,  // jtframe pause, active-low (low in menu)
     input         ingame,     // real game running (not attract/demo)
-    input         service,
+    input         service_mode_off, // DSW3 service DIP, high = off
     input  [ 7:0] r_in,
     input  [ 7:0] g_in,
     input  [ 7:0] b_in,
@@ -51,7 +51,7 @@ always @(posedge clk) begin
         pause_btn_d <= pause_btn;
         if( !ingame )
             paused_r <= 1'b0;
-        else if( pause_btn & ~pause_btn_d & dip_pause & ~service )
+        else if( pause_btn & ~pause_btn_d & dip_pause & service_mode_off )
             paused_r <= ~paused_r;
     end
 end

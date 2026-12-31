@@ -37,7 +37,7 @@ jtquarth_pause u_pause(
     .pause_btn ( ~joystick1[7] | ~joystick2[7] ),
     .dip_pause ( dip_pause                    ),
     .ingame    ( ingame                       ),
-    .service   ( service                      ),
+    .service_mode_off( dipsw[22]                ),
     .r_in      ( vid_r                        ),
     .g_in      ( vid_g                        ),
     .b_in      ( vid_b                        ),
