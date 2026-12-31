@@ -56,6 +56,7 @@ module m90 (
 
     input [2:0] start_world,
     input japan_layout,
+    input power_boost,
 
     input pause_rq,
     output cpu_paused,
@@ -343,14 +344,91 @@ wire world_sel  = (start_world != 3'd0) & (start_world <= 3'd5);
 wire world_sub_lo = world_armed & world_sel &
                     ((world_game & world_wr_w) | (jpn_game & world_wr_j));
 wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
+
+// --- Pocket addition (fork-only): Power Boost ---
+// Persistent Off/On (dipsw[21], active-low, see jtm90_game.v).
+// In the Normal (campaign) game only, every human player
+// starts and respawns each stage with 2 bombs and flame
+// length 3 instead of the stock 1 bomb / flame 2. Vs is
+// unchanged, Difficulty and Lives stay separate settings,
+// and the stage timer is not touched at all.
+// Mechanism: substitute the stock init values at the CPU
+// RAM write, like Start World. Player structs are 0x10
+// apart; flame is lives+3 and bombs lives+5 in every
+// layout (sim-validated init bursts: joined, lives,
+// flame=2, bombs=1):
+//   World: lives A0BB3+0x10n, flame A0BB6, bombs A0BB8
+//     (flame/bombs even bytes, low lanes)
+//   Dynablaster/Atomic Punk: lives A0BBB+0x10n,
+//     flame A0BBE, bombs A0BC0 (low lanes)
+//   Japan: lives A0BAA+0x10n, flame A0BAD, bombs A0BAF
+//     (odd bytes, high lanes)
+// Only the exact stock init values are substituted
+// (flame 2->3, bombs 1->2), so power-up pickups, which
+// write higher values, and every other field (lives,
+// speed, timer) pass through untouched. All four slots
+// are substituted: in Normal an unjoined slot is inert,
+// and a mid-game join or continue init gets the boost
+// like a fresh start; Vs slots (human and CPU) are
+// excluded by the session gate below.
+// Session gate: armed when a credit is consumed (same
+// BCD-decrement detection as Start World, boot-gated on
+// the World sets), cleared when the world byte is
+// written 6, which is how both Vs games announce battle
+// mode before their player init burst (Japan battle
+// init writes world=6; Dynablaster/Atomic Punk have no
+// Vs mode and never write it). Attract before the first
+// credit and the boot RAM test (which writes every
+// pattern value through these addresses) are never
+// armed. Known limit: after a Normal game over, the
+// session stays armed until the next credit, Vs game or
+// reset, so an attract demo that re-inits player structs
+// could show the boost; gameplay is unaffected.
+reg boost_armed = 1'b0;
+wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
+                    (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
+                    (jpn_game   & feat_wr_lo & (feat_addr == 16'h0B12));
+wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
+wire vs_wr = world_any_wr & (world_any_val == 8'd6);
+
+wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
+                  ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
+                   (feat_addr == 16'h0BD6) | (feat_addr == 16'h0BE6));
+wire bombs_wr_w = feat_wr_lo & (feat_lo == 8'd1) &
+                  ((feat_addr == 16'h0BB8) | (feat_addr == 16'h0BC8) |
+                   (feat_addr == 16'h0BD8) | (feat_addr == 16'h0BE8));
+wire flame_wr_d = feat_wr_lo & (feat_lo == 8'd2) &
+                  ((feat_addr == 16'h0BBE) | (feat_addr == 16'h0BCE) |
+                   (feat_addr == 16'h0BDE) | (feat_addr == 16'h0BEE));
+wire bombs_wr_d = feat_wr_lo & (feat_lo == 8'd1) &
+                  ((feat_addr == 16'h0BC0) | (feat_addr == 16'h0BD0) |
+                   (feat_addr == 16'h0BE0) | (feat_addr == 16'h0BF0));
+wire flame_wr_j = feat_wr_hi & (feat_hi == 8'd2) &
+                  ((feat_addr == 16'h0BAC) | (feat_addr == 16'h0BBC) |
+                   (feat_addr == 16'h0BCC) | (feat_addr == 16'h0BDC));
+wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
+                  ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
+                   (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
+wire boost_on = power_boost & boost_armed;
+wire flame_sub_lo = boost_on & ((world_game & flame_wr_w) |
+                                (dyn_game   & flame_wr_d));
+wire bombs_sub_lo = boost_on & ((world_game & bombs_wr_w) |
+                                (dyn_game   & bombs_wr_d));
+wire flame_sub_hi = boost_on & jpn_game & flame_wr_j;
+wire bombs_sub_hi = boost_on & jpn_game & bombs_wr_j;
 wire [15:0] ram_din = {
-    world_sub_hi ? {5'd0, start_world} : cpu_mem_out[15:8],
-    world_sub_lo ? {5'd0, start_world} : cpu_mem_out[7:0]
+    world_sub_hi ? {5'd0, start_world} :
+    flame_sub_hi ? 8'd3 :
+    bombs_sub_hi ? 8'd2 : cpu_mem_out[15:8],
+    world_sub_lo ? {5'd0, start_world} :
+    flame_sub_lo ? 8'd3 :
+    bombs_sub_lo ? 8'd2 : cpu_mem_out[7:0]
 };
 
 always @(posedge clk_sys) begin
     if (!reset_n) begin
         world_armed    <= 1'b0;
+        boost_armed    <= 1'b0;
         boot_done      <= 1'b0;
         for (fi=0; fi<4; fi=fi+1)
             credits_shadow[fi] <= 8'd0;
@@ -358,10 +436,14 @@ always @(posedge clk_sys) begin
         if (world_wr_w & ~world_armed)
             boot_done <= 1'b1;
         if (credits_wr) begin
-            if ((boot_done | ~world_game) & credits_consumed)
+            if ((boot_done | ~world_game) & credits_consumed) begin
                 world_armed <= 1'b1;
+                boost_armed <= 1'b1;
+            end
             credits_shadow[credits_idx] <= credits_val;
         end
+        if (vs_wr)
+            boost_armed <= 1'b0;
         if (lives_wr)
             world_armed <= 1'b0;
     end
