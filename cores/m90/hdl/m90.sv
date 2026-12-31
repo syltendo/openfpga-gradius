@@ -373,23 +373,33 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 // excluded by the session gate below.
 // Session gate: armed when a credit is consumed (same
 // BCD-decrement detection as Start World, boot-gated on
-// the World sets), cleared when the world byte is
+// the World sets) and re-armed when the world byte is
+// written 0, which is how every Normal game announces
+// itself before its player init burst. The world=0
+// re-arm matters on the World sets, where the mode
+// flow can write world=6 (the Vs announcement) after
+// the credit is consumed and before Normal init, which
+// would otherwise leave the gate disarmed for the
+// whole Normal game. Cleared when the world byte is
 // written 6, which is how both Vs games announce battle
 // mode before their player init burst (Japan battle
 // init writes world=6; Dynablaster/Atomic Punk have no
-// Vs mode and never write it). Attract before the first
-// credit and the boot RAM test (which writes every
-// pattern value through these addresses) are never
-// armed. Known limit: after a Normal game over, the
-// session stays armed until the next credit, Vs game or
-// reset, so an attract demo that re-inits player structs
-// could show the boost; gameplay is unaffected.
+// Vs mode and never write it). The boot RAM test (which
+// writes every pattern value through these addresses)
+// is never armed: on the World sets the world=0 arm is
+// boot-gated, and the first games' attract demos never
+// write world=0. Known limit: after a Normal game
+// over, the session stays armed until the next Vs game
+// or reset, so an attract demo that re-inits player
+// structs could show the boost; gameplay is unaffected.
 reg boost_armed = 1'b0;
 wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
                     (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
                     (jpn_game   & feat_wr_lo & (feat_addr == 16'h0B12));
 wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
 wire vs_wr = world_any_wr & (world_any_val == 8'd6);
+wire normal_wr = world_any_wr & (world_any_val == 8'd0) &
+                 (boot_done | ~world_game);
 
 wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
                   ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
@@ -442,6 +452,8 @@ always @(posedge clk_sys) begin
             end
             credits_shadow[credits_idx] <= credits_val;
         end
+        if (normal_wr)
+            boost_armed <= 1'b1;
         if (vs_wr)
             boost_armed <= 1'b0;
         if (lives_wr)
