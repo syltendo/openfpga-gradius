@@ -20,6 +20,77 @@
 
 import board_pkg::*;
 
+// Power Boost session gate + init-value substitution decode.
+// Factored out of m90 so the gate sequences (credit arm,
+// Vs clear, Normal re-arm, per-layout init bursts) can be
+// unit-tested without a full game simulation; see
+// ver/bbmanw/tb_power_boost_gate.v.
+module power_boost_gate (
+    input clk_sys,
+    input reset_n,
+    input power_boost,
+    input world_game,
+    input dyn_game,
+    input jpn_game,
+    input boot_done,
+    input credit_arm,
+    input feat_wr_lo,
+    input feat_wr_hi,
+    input [15:0] feat_addr,
+    input [7:0] feat_lo,
+    input [7:0] feat_hi,
+    output reg boost_armed,
+    output flame_sub_lo,
+    output bombs_sub_lo,
+    output flame_sub_hi,
+    output bombs_sub_hi
+);
+wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
+                    (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
+                    (jpn_game   & feat_wr_lo & (feat_addr == 16'h0B12));
+wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
+wire vs_wr = world_any_wr & (world_any_val == 8'd6);
+wire normal_wr = world_any_wr & (world_any_val == 8'd0) &
+                 (boot_done | ~world_game);
+
+wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
+                  ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
+                   (feat_addr == 16'h0BD6) | (feat_addr == 16'h0BE6));
+wire bombs_wr_w = feat_wr_lo & (feat_lo == 8'd1) &
+                  ((feat_addr == 16'h0BB8) | (feat_addr == 16'h0BC8) |
+                   (feat_addr == 16'h0BD8) | (feat_addr == 16'h0BE8));
+wire flame_wr_d = feat_wr_lo & (feat_lo == 8'd2) &
+                  ((feat_addr == 16'h0BBE) | (feat_addr == 16'h0BCE) |
+                   (feat_addr == 16'h0BDE) | (feat_addr == 16'h0BEE));
+wire bombs_wr_d = feat_wr_lo & (feat_lo == 8'd1) &
+                  ((feat_addr == 16'h0BC0) | (feat_addr == 16'h0BD0) |
+                   (feat_addr == 16'h0BE0) | (feat_addr == 16'h0BF0));
+wire flame_wr_j = feat_wr_hi & (feat_hi == 8'd2) &
+                  ((feat_addr == 16'h0BAC) | (feat_addr == 16'h0BBC) |
+                   (feat_addr == 16'h0BCC) | (feat_addr == 16'h0BDC));
+wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
+                  ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
+                   (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
+wire boost_on = power_boost & boost_armed;
+assign flame_sub_lo = boost_on & ((world_game & flame_wr_w) |
+                                  (dyn_game   & flame_wr_d));
+assign bombs_sub_lo = boost_on & ((world_game & bombs_wr_w) |
+                                  (dyn_game   & bombs_wr_d));
+assign flame_sub_hi = boost_on & jpn_game & flame_wr_j;
+assign bombs_sub_hi = boost_on & jpn_game & bombs_wr_j;
+
+always @(posedge clk_sys) begin
+    if (!reset_n)
+        boost_armed <= 1'b0;
+    else begin
+        if (credit_arm | normal_wr)
+            boost_armed <= 1'b1;
+        if (vs_wr)
+            boost_armed <= 1'b0;
+    end
+end
+endmodule
+
 module m90 (
     input clk_sys,
     input clk_ram,
@@ -392,40 +463,29 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 // over, the session stays armed until the next Vs game
 // or reset, so an attract demo that re-inits player
 // structs could show the boost; gameplay is unaffected.
-reg boost_armed = 1'b0;
-wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
-                    (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
-                    (jpn_game   & feat_wr_lo & (feat_addr == 16'h0B12));
-wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
-wire vs_wr = world_any_wr & (world_any_val == 8'd6);
-wire normal_wr = world_any_wr & (world_any_val == 8'd0) &
-                 (boot_done | ~world_game);
-
-wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
-                  ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
-                   (feat_addr == 16'h0BD6) | (feat_addr == 16'h0BE6));
-wire bombs_wr_w = feat_wr_lo & (feat_lo == 8'd1) &
-                  ((feat_addr == 16'h0BB8) | (feat_addr == 16'h0BC8) |
-                   (feat_addr == 16'h0BD8) | (feat_addr == 16'h0BE8));
-wire flame_wr_d = feat_wr_lo & (feat_lo == 8'd2) &
-                  ((feat_addr == 16'h0BBE) | (feat_addr == 16'h0BCE) |
-                   (feat_addr == 16'h0BDE) | (feat_addr == 16'h0BEE));
-wire bombs_wr_d = feat_wr_lo & (feat_lo == 8'd1) &
-                  ((feat_addr == 16'h0BC0) | (feat_addr == 16'h0BD0) |
-                   (feat_addr == 16'h0BE0) | (feat_addr == 16'h0BF0));
-wire flame_wr_j = feat_wr_hi & (feat_hi == 8'd2) &
-                  ((feat_addr == 16'h0BAC) | (feat_addr == 16'h0BBC) |
-                   (feat_addr == 16'h0BCC) | (feat_addr == 16'h0BDC));
-wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
-                  ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
-                   (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
-wire boost_on = power_boost & boost_armed;
-wire flame_sub_lo = boost_on & ((world_game & flame_wr_w) |
-                                (dyn_game   & flame_wr_d));
-wire bombs_sub_lo = boost_on & ((world_game & bombs_wr_w) |
-                                (dyn_game   & bombs_wr_d));
-wire flame_sub_hi = boost_on & jpn_game & flame_wr_j;
-wire bombs_sub_hi = boost_on & jpn_game & bombs_wr_j;
+wire boost_armed;
+wire flame_sub_lo, bombs_sub_lo, flame_sub_hi, bombs_sub_hi;
+power_boost_gate u_power_boost_gate (
+    .clk_sys     ( clk_sys     ),
+    .reset_n     ( reset_n     ),
+    .power_boost ( power_boost ),
+    .world_game  ( world_game  ),
+    .dyn_game    ( dyn_game    ),
+    .jpn_game    ( jpn_game    ),
+    .boot_done   ( boot_done   ),
+    .credit_arm  ( credits_wr & (boot_done | ~world_game) &
+                   credits_consumed ),
+    .feat_wr_lo  ( feat_wr_lo  ),
+    .feat_wr_hi  ( feat_wr_hi  ),
+    .feat_addr   ( feat_addr   ),
+    .feat_lo     ( feat_lo     ),
+    .feat_hi     ( feat_hi     ),
+    .boost_armed ( boost_armed ),
+    .flame_sub_lo( flame_sub_lo),
+    .bombs_sub_lo( bombs_sub_lo),
+    .flame_sub_hi( flame_sub_hi),
+    .bombs_sub_hi( bombs_sub_hi)
+);
 wire [15:0] ram_din = {
     world_sub_hi ? {5'd0, start_world} :
     flame_sub_hi ? 8'd3 :
@@ -438,7 +498,6 @@ wire [15:0] ram_din = {
 always @(posedge clk_sys) begin
     if (!reset_n) begin
         world_armed    <= 1'b0;
-        boost_armed    <= 1'b0;
         boot_done      <= 1'b0;
         for (fi=0; fi<4; fi=fi+1)
             credits_shadow[fi] <= 8'd0;
@@ -446,16 +505,10 @@ always @(posedge clk_sys) begin
         if (world_wr_w & ~world_armed)
             boot_done <= 1'b1;
         if (credits_wr) begin
-            if ((boot_done | ~world_game) & credits_consumed) begin
+            if ((boot_done | ~world_game) & credits_consumed)
                 world_armed <= 1'b1;
-                boost_armed <= 1'b1;
-            end
             credits_shadow[credits_idx] <= credits_val;
         end
-        if (normal_wr)
-            boost_armed <= 1'b1;
-        if (vs_wr)
-            boost_armed <= 1'b0;
         if (lives_wr)
             world_armed <= 1'b0;
     end
