@@ -52,7 +52,7 @@ wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
 wire [7:0] world_any_val = feat_wr_hi ? feat_hi : feat_lo;
 wire vs_wr = world_any_wr & (world_any_val == 8'd6);
 wire normal_wr = world_any_wr & (world_any_val == 8'd0) &
-                 (boot_done | ~world_game) & credit_seen;
+                 boot_done & credit_seen;
 
 wire flame_wr_w = feat_wr_lo & (feat_lo == 8'd2) &
                   ((feat_addr == 16'h0BB6) | (feat_addr == 16'h0BC6) |
@@ -392,6 +392,13 @@ wire        credits_consumed = (credits_old != 8'd0) &
 // of word 0B20 and never matches. Japan's world A0B12 and the
 // World sets' A0B2A are even bytes (low lanes).
 wire world_wr_w = feat_wr_lo & (feat_addr == 16'h0B2A) & (feat_lo == 8'd0);
+// Boot is over once the game first writes its world byte
+// (attract init, after the RAM test) in any layout; the
+// Power Boost gate ignores credit/world activity before
+// that, so RAM-test patterns cannot arm it.
+wire boot_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
+               (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
+               (jpn_game   & feat_wr_lo & (feat_addr == 16'h0B12));
 wire world_wr_d = feat_wr_hi & (feat_hi == 8'd0) &
                   ((feat_addr == 16'h0B1E) | (feat_addr == 16'h0B20) |
                    (feat_addr == 16'h0B22));
@@ -476,7 +483,7 @@ power_boost_gate u_power_boost_gate (
     .dyn_game    ( dyn_game    ),
     .jpn_game    ( jpn_game    ),
     .boot_done   ( boot_done   ),
-    .credit_arm  ( credits_wr & (boot_done | ~world_game) &
+    .credit_arm  ( credits_wr & boot_done &
                    credits_consumed ),
     .credit_seen ( credit_seen ),
     .feat_wr_lo  ( feat_wr_lo  ),
@@ -507,13 +514,13 @@ always @(posedge clk_sys) begin
         for (fi=0; fi<4; fi=fi+1)
             credits_shadow[fi] <= 8'd0;
     end else begin
-        if (world_wr_w & ~world_armed)
+        if (boot_wr)
             boot_done <= 1'b1;
         if (credits_wr) begin
-            if ((boot_done | ~world_game) &
+            if (boot_done &
                 ((credits_val > credits_old) | credits_consumed))
                 credit_seen <= 1'b1;
-            if ((boot_done | ~world_game) & credits_consumed)
+            if (boot_done & credits_consumed)
                 world_armed <= 1'b1;
             credits_shadow[credits_idx] <= credits_val;
         end

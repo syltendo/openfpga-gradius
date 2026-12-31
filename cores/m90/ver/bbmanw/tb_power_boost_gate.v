@@ -85,7 +85,7 @@ initial begin
     power_boost=1;
 
     // ---- Dynablaster layout (no Vs) ----
-    world_game=0; dyn_game=1; boot_done=0; credit_seen=1; do_reset;
+    world_game=0; dyn_game=1; boot_done=1; credit_seen=1; do_reset;
     wr_hi(16'h0B1E, 8'd0);
     check(boost_armed===1, "dyn normal world=0 arms");
     probe_lo(16'h0BBE, 8'd2, 1, 0, "dyn P1 flame 2->3");
