@@ -511,12 +511,14 @@ always @(posedge clk_sys) begin
             boot_done <= 1'b1;
         if (credits_wr) begin
             if ((boot_done | ~world_game) &
-                (credits_val > credits_old))
+                ((credits_val > credits_old) | credits_consumed))
                 credit_seen <= 1'b1;
             if ((boot_done | ~world_game) & credits_consumed)
                 world_armed <= 1'b1;
             credits_shadow[credits_idx] <= credits_val;
         end
+        if (|coin)
+            credit_seen <= 1'b1;
         if (lives_wr)
             world_armed <= 1'b0;
     end
