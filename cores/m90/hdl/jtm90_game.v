@@ -199,7 +199,8 @@ jtm90_smp_reader u_smp_reader (
 //     game only, start/respawn with 2 bombs + flame 3,
 //     Vs unchanged, timer untouched (see m90.sv).
 //   dipsw[23:22] Speed Up: ~value 0..2 = Off/+1/+2
-//     skates. Persistent, after Power Boost; Normal
+//     skates. Persistent, after Power Boost; part of
+//     Power Boost, only active when it is On. Normal
 //     game only, start/respawn with the skates applied,
 //     Vs unchanged (see m90.sv).
 //   dipsw[20:19] Player 1 is: ~value 0..3 = player slot 1..4,

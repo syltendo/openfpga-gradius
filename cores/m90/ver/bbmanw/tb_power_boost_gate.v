@@ -114,7 +114,17 @@ initial begin
     probe_lo(16'h0BB3, 8'd2, 0, 0, "world lives addr untouched");
     power_boost=0;
     probe_lo(16'h0BB6, 8'd2, 0, 0, "world boost Off stock");
+    // Speed Up is part of Power Boost: +2 still set here, but
+    // Power Boost Off must leave both skate fields stock.
+    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world boost Off +2 count stock");
+    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world boost Off +2 speed stock");
+    speed_up=2'd1;
+    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world boost Off +1 count stock");
+    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world boost Off +1 speed stock");
     power_boost=1;
+    probe_speed_lo(16'h0BB4, 8'd0, 1, 0, "world boost On +1 count sub");
+    probe_speed_lo(16'h111C, 8'h40, 0, 1, "world boost On +1 speed sub");
+    speed_up=2'd2;
 
     // ---- Dynablaster layout (no Vs) ----
     world_game=0; dyn_game=1; boot_done=1; credit_seen=1; do_reset;

@@ -77,7 +77,10 @@ wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
                   ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
                    (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
 wire boost_on = power_boost & boost_armed;
-wire speed_on = (speed_up != 2'd0) & boost_armed;
+// Speed Up is part of Power Boost, not independent: with
+// Power Boost Off the skate fields stay stock whatever the
+// Speed Up value.
+wire speed_on = power_boost & (speed_up != 2'd0) & boost_armed;
 // Speed Up: skate count (lives+1, stock 0) and cached object
 // speed word (+0x1C, stock 0x0040, +0x10 per skate) must both
 // be substituted; count alone does not move the player and
@@ -457,7 +460,10 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 
 // --- Pocket addition (fork-only): Speed Up ---
 // Persistent Off/+1/+2 (dipsw[23:22], active-low, see
-// jtm90_game.v), after Power Boost in every preset. Normal
+// jtm90_game.v), after Power Boost in every preset. Part of
+// Power Boost, not independent: only active when Power
+// Boost is On; Power Boost Off means stock speed whatever
+// the Speed Up value. Normal
 // game only, same session gate as Power Boost: every human
 // player starts and respawns each stage with one or two
 // skate power-ups already applied (count lives+1 stock 0,
