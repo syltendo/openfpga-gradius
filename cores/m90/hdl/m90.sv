@@ -29,6 +29,7 @@ module power_boost_gate (
     input clk_sys,
     input reset_n,
     input power_boost,
+    input [1:0] speed_up,
     input world_game,
     input dyn_game,
     input jpn_game,
@@ -44,7 +45,10 @@ module power_boost_gate (
     output flame_sub_lo,
     output bombs_sub_lo,
     output flame_sub_hi,
-    output bombs_sub_hi
+    output bombs_sub_hi,
+    output count_sub_lo,
+    output count_sub_hi,
+    output speed_sub_lo
 );
 wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
                     (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
@@ -73,6 +77,31 @@ wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
                   ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
                    (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
 wire boost_on = power_boost & boost_armed;
+wire speed_on = (speed_up != 2'd0) & boost_armed;
+// Speed Up: skate count (lives+1, stock 0) and cached object
+// speed word (+0x1C, stock 0x0040, +0x10 per skate) must both
+// be substituted; count alone does not move the player and
+// speed alone desyncs on the first skate pickup.
+wire count_wr_w = feat_wr_lo & (feat_lo == 8'd0) &
+                  ((feat_addr == 16'h0BB4) | (feat_addr == 16'h0BC4) |
+                   (feat_addr == 16'h0BD4) | (feat_addr == 16'h0BE4));
+wire count_wr_d = feat_wr_lo & (feat_lo == 8'd0) &
+                  ((feat_addr == 16'h0BBC) | (feat_addr == 16'h0BCC) |
+                   (feat_addr == 16'h0BDC) | (feat_addr == 16'h0BEC));
+wire count_wr_j = feat_wr_hi & (feat_hi == 8'd0) &
+                  ((feat_addr == 16'h0BAA) | (feat_addr == 16'h0BBA) |
+                   (feat_addr == 16'h0BCA) | (feat_addr == 16'h0BDA));
+wire speed_wr_w = feat_wr_lo & (feat_lo == 8'h40) &
+                  ((feat_addr == 16'h111C) | (feat_addr == 16'h115C) |
+                   (feat_addr == 16'h119C) | (feat_addr == 16'h11DC));
+wire speed_wr_dj = feat_wr_lo & (feat_lo == 8'h40) &
+                  ((feat_addr == 16'h109C) | (feat_addr == 16'h10DC) |
+                   (feat_addr == 16'h111C) | (feat_addr == 16'h115C));
+assign count_sub_lo = speed_on & ((world_game & count_wr_w) |
+                                  (dyn_game   & count_wr_d));
+assign count_sub_hi = speed_on & jpn_game & count_wr_j;
+assign speed_sub_lo = speed_on & ((world_game & speed_wr_w) |
+                                  ((dyn_game | jpn_game) & speed_wr_dj));
 assign flame_sub_lo = boost_on & ((world_game & flame_wr_w) |
                                   (dyn_game   & flame_wr_d));
 assign bombs_sub_lo = boost_on & ((world_game & bombs_wr_w) |
@@ -129,6 +158,7 @@ module m90 (
     input [2:0] start_world,
     input japan_layout,
     input power_boost,
+    input [1:0] speed_up,
 
     input pause_rq,
     output cpu_paused,
@@ -425,6 +455,17 @@ wire world_sub_lo = world_armed & world_sel &
                     ((world_game & world_wr_w) | (jpn_game & world_wr_j));
 wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 
+// --- Pocket addition (fork-only): Speed Up ---
+// Persistent Off/+1/+2 (dipsw[23:22], active-low, see
+// jtm90_game.v), after Power Boost in every preset. Normal
+// game only, same session gate as Power Boost: every human
+// player starts and respawns each stage with one or two
+// skate power-ups already applied (count lives+1 stock 0,
+// cached object speed +0x1C stock 0x40, +0x10 per skate;
+// both fields substituted, see power_boost_gate). Vs is
+// unchanged. Skate pickups still add on top up to the game
+// cap (2 in the first game, 3 in World).
+//
 // --- Pocket addition (fork-only): Power Boost ---
 // Persistent Off/On (dipsw[21], active-low, see jtm90_game.v).
 // In the Normal (campaign) game only, every human player
@@ -475,10 +516,12 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 // structs could show the boost; gameplay is unaffected.
 wire boost_armed;
 wire flame_sub_lo, bombs_sub_lo, flame_sub_hi, bombs_sub_hi;
+wire count_sub_lo, count_sub_hi, speed_sub_lo;
 power_boost_gate u_power_boost_gate (
     .clk_sys     ( clk_sys     ),
     .reset_n     ( reset_n     ),
     .power_boost ( power_boost ),
+    .speed_up    ( speed_up    ),
     .world_game  ( world_game  ),
     .dyn_game    ( dyn_game    ),
     .jpn_game    ( jpn_game    ),
@@ -495,15 +538,21 @@ power_boost_gate u_power_boost_gate (
     .flame_sub_lo( flame_sub_lo),
     .bombs_sub_lo( bombs_sub_lo),
     .flame_sub_hi( flame_sub_hi),
-    .bombs_sub_hi( bombs_sub_hi)
+    .bombs_sub_hi( bombs_sub_hi),
+    .count_sub_lo( count_sub_lo),
+    .count_sub_hi( count_sub_hi),
+    .speed_sub_lo( speed_sub_lo)
 );
 wire [15:0] ram_din = {
     world_sub_hi ? {5'd0, start_world} :
     flame_sub_hi ? 8'd3 :
-    bombs_sub_hi ? 8'd2 : cpu_mem_out[15:8],
+    bombs_sub_hi ? 8'd2 :
+    count_sub_hi ? {6'd0, speed_up} : cpu_mem_out[15:8],
     world_sub_lo ? {5'd0, start_world} :
     flame_sub_lo ? 8'd3 :
-    bombs_sub_lo ? 8'd2 : cpu_mem_out[7:0]
+    bombs_sub_lo ? 8'd2 :
+    count_sub_lo ? {6'd0, speed_up} :
+    speed_sub_lo ? (8'h40 + {speed_up, 4'd0}) : cpu_mem_out[7:0]
 };
 
 always @(posedge clk_sys) begin
