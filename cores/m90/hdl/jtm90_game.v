@@ -220,7 +220,7 @@ jtm90_smp_reader u_smp_reader (
 //     never leave pad 1 driving a slot the game ignores.
 wire [2:0] start_world = ~dipsw[18:16];
 wire power_boost = ~dipsw[21];
-wire [1:0] speed_up = ~dipsw[23:22];
+// No Speed Up setting: +1 skate is built into Power Boost.
 wire [1:0] player_is_raw = ~dipsw[20:19];
 wire [1:0] player_is   = (japan_layout && player_is_raw[1]) ?
                          2'd0 : player_is_raw;
@@ -288,7 +288,6 @@ m90 u_m90 (
     .start_world    ( start_world   ),
     .japan_layout   ( japan_layout  ),
     .power_boost    ( power_boost   ),
-    .speed_up       ( speed_up      ),
     // Pause while the Pocket menu is open (dip_pause is
     // jtframe's active-low pause: low in menu) or while the
     // R button pause is active. m90.sv gates the vblank

@@ -7,7 +7,6 @@
 `timescale 1ns/1ps
 module tb_power_boost_gate;
 reg clk=0, reset_n=0, power_boost=1;
-reg [1:0] speed_up=2'd1;
 reg world_game=0, dyn_game=0, jpn_game=0, boot_done=0, credit_arm=0, credit_seen=0;
 reg feat_wr_lo=0, feat_wr_hi=0;
 reg [15:0] feat_addr=0;
@@ -18,7 +17,6 @@ integer errors=0;
 
 power_boost_gate dut(
     .clk_sys(clk), .reset_n(reset_n), .power_boost(power_boost),
-    .speed_up(speed_up),
     .world_game(world_game), .dyn_game(dyn_game), .jpn_game(jpn_game),
     .boot_done(boot_done), .credit_arm(credit_arm), .credit_seen(credit_seen),
     .feat_wr_lo(feat_wr_lo), .feat_wr_hi(feat_wr_hi),
@@ -105,26 +103,18 @@ initial begin
     probe_speed_lo(16'h115C, 8'h40, 0, 1, "world P2 speed 40->50 (coop)");
     probe_speed_lo(16'h0BB4, 8'd1, 0, 0, "world pickup count=1 untouched");
     probe_speed_lo(16'h111C, 8'h50, 0, 0, "world pickup speed=50 untouched");
-    speed_up=2'd0;
-    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world Speed Up Off stock");
-    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world Speed Up Off speed stock");
-    speed_up=2'd2;
-    probe_speed_lo(16'h0BB4, 8'd0, 1, 0, "world +2 skate count sub");
     probe_lo(16'h0054, 8'd2, 0, 0, "world timer addr untouched");
     probe_lo(16'h0BB3, 8'd2, 0, 0, "world lives addr untouched");
     power_boost=0;
     probe_lo(16'h0BB6, 8'd2, 0, 0, "world boost Off stock");
-    // Speed Up is part of Power Boost: +2 still set here, but
-    // Power Boost Off must leave both skate fields stock.
-    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world boost Off +2 count stock");
-    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world boost Off +2 speed stock");
-    speed_up=2'd1;
-    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world boost Off +1 count stock");
-    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world boost Off +1 speed stock");
+    // +1 skate is built into Power Boost (no Speed Up
+    // setting): Power Boost Off leaves both skate fields
+    // stock, On substitutes them.
+    probe_speed_lo(16'h0BB4, 8'd0, 0, 0, "world boost Off count stock");
+    probe_speed_lo(16'h111C, 8'h40, 0, 0, "world boost Off speed stock");
     power_boost=1;
-    probe_speed_lo(16'h0BB4, 8'd0, 1, 0, "world boost On +1 count sub");
-    probe_speed_lo(16'h111C, 8'h40, 0, 1, "world boost On +1 speed sub");
-    speed_up=2'd2;
+    probe_speed_lo(16'h0BB4, 8'd0, 1, 0, "world boost On count 0->1");
+    probe_speed_lo(16'h111C, 8'h40, 0, 1, "world boost On speed 40->50");
 
     // ---- Dynablaster layout (no Vs) ----
     world_game=0; dyn_game=1; boot_done=1; credit_seen=1; do_reset;
@@ -134,10 +124,10 @@ initial begin
     probe_lo(16'h0BC0, 8'd1, 0, 1, "dyn P1 bombs 1->2");
     probe_lo(16'h0BCE, 8'd2, 1, 0, "dyn P2 flame 2->3 (coop)");
     probe_lo(16'h0BD0, 8'd1, 0, 1, "dyn P2 bombs 1->2 (coop)");
-    probe_speed_lo(16'h0BBC, 8'd0, 1, 0, "dyn P1 skate count 0->2");
-    probe_speed_lo(16'h0BCC, 8'd0, 1, 0, "dyn P2 skate count 0->2 (coop)");
-    probe_speed_lo(16'h109C, 8'h40, 0, 1, "dyn P1 speed 40->60");
-    probe_speed_lo(16'h10DC, 8'h40, 0, 1, "dyn P2 speed 40->60 (coop)");
+    probe_speed_lo(16'h0BBC, 8'd0, 1, 0, "dyn P1 skate count 0->1");
+    probe_speed_lo(16'h0BCC, 8'd0, 1, 0, "dyn P2 skate count 0->1 (coop)");
+    probe_speed_lo(16'h109C, 8'h40, 0, 1, "dyn P1 speed 40->50");
+    probe_speed_lo(16'h10DC, 8'h40, 0, 1, "dyn P2 speed 40->50 (coop)");
     probe_lo(16'h0050, 8'd2, 0, 0, "dyn timer addr untouched");
 
     // ---- Japan layout ----
@@ -156,10 +146,10 @@ initial begin
     probe_hi(16'h0BAE, 8'd1, 0, 1, "jpn P1 bombs 1->2");
     probe_hi(16'h0BBC, 8'd2, 1, 0, "jpn P2 flame 2->3 (coop)");
     probe_hi(16'h0BBE, 8'd1, 0, 1, "jpn P2 bombs 1->2 (coop)");
-    probe_count_hi(16'h0BAA, 8'd0, 1, "jpn P1 skate count 0->2");
-    probe_count_hi(16'h0BBA, 8'd0, 1, "jpn P2 skate count 0->2 (coop)");
-    probe_speed_lo(16'h109C, 8'h40, 0, 1, "jpn P1 speed 40->60");
-    probe_speed_lo(16'h10DC, 8'h40, 0, 1, "jpn P2 speed 40->60 (coop)");
+    probe_count_hi(16'h0BAA, 8'd0, 1, "jpn P1 skate count 0->1");
+    probe_count_hi(16'h0BBA, 8'd0, 1, "jpn P2 skate count 0->1 (coop)");
+    probe_speed_lo(16'h109C, 8'h40, 0, 1, "jpn P1 speed 40->50");
+    probe_speed_lo(16'h10DC, 8'h40, 0, 1, "jpn P2 speed 40->50 (coop)");
     probe_hi(16'h0044, 8'd2, 0, 0, "jpn timer/credits addr untouched");
 
     if (errors==0) $display("PASS all power_boost_gate checks");
