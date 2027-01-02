@@ -198,11 +198,12 @@ jtm90_smp_reader u_smp_reader (
 //     Off/On after Difficulty in every preset; Normal
 //     game only, start/respawn with 2 bombs + flame 3,
 //     Vs unchanged, timer untouched (see m90.sv).
-//   dipsw[23:22] Speed Up: ~value 0..2 = Off/+1/+2
-//     skates. Persistent, after Power Boost; part of
-//     Power Boost, only active when it is On. Normal
-//     game only, start/respawn with the skates applied,
-//     Vs unchanged (see m90.sv).
+//   dipsw[22] Unlimited Lives: ~value 1 = Unlimited,
+//     top option of the Lives list (numeric Lives
+//     options keep the bit set, so the composed
+//     default and an all-ones word are stock lives).
+//     Normal game only, coop included, Vs stock
+//     (see m90.sv). dipsw[23] is spare.
 //   dipsw[20:19] Player 1 is: ~value 0..3 = player slot 1..4,
 //     whose colours in both games are White, Red, Blue, Yellow
 //     (there is no Black slot). Pad 1 coin/start/joystick drive
@@ -220,6 +221,7 @@ jtm90_smp_reader u_smp_reader (
 //     never leave pad 1 driving a slot the game ignores.
 wire [2:0] start_world = ~dipsw[18:16];
 wire power_boost = ~dipsw[21];
+wire unlimited_lives = ~dipsw[22];
 // No Speed Up setting: +1 skate is built into Power Boost.
 wire [1:0] player_is_raw = ~dipsw[20:19];
 wire [1:0] player_is   = (japan_layout && player_is_raw[1]) ?
@@ -288,6 +290,7 @@ m90 u_m90 (
     .start_world    ( start_world   ),
     .japan_layout   ( japan_layout  ),
     .power_boost    ( power_boost   ),
+    .unlimited_lives( unlimited_lives ),
     // Pause while the Pocket menu is open (dip_pause is
     // jtframe's active-low pause: low in menu) or while the
     // R button pause is active. m90.sv gates the vblank

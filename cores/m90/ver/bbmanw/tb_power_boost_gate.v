@@ -6,17 +6,20 @@
 //   vvp /tmp/tb_gate
 `timescale 1ns/1ps
 module tb_power_boost_gate;
-reg clk=0, reset_n=0, power_boost=1;
+reg clk=0, reset_n=0, power_boost=1, unlimited_lives=0;
 reg world_game=0, dyn_game=0, jpn_game=0, boot_done=0, credit_arm=0, credit_seen=0;
 reg feat_wr_lo=0, feat_wr_hi=0;
 reg [15:0] feat_addr=0;
 reg [7:0] feat_lo=0, feat_hi=0;
 wire boost_armed, flame_sub_lo, bombs_sub_lo, flame_sub_hi, bombs_sub_hi;
 wire count_sub_lo, count_sub_hi, speed_sub_lo;
+wire lives_sub_lo, lives_sub_hi;
+wire [7:0] lives_sub_val;
 integer errors=0;
 
 power_boost_gate dut(
     .clk_sys(clk), .reset_n(reset_n), .power_boost(power_boost),
+    .unlimited_lives(unlimited_lives),
     .world_game(world_game), .dyn_game(dyn_game), .jpn_game(jpn_game),
     .boot_done(boot_done), .credit_arm(credit_arm), .credit_seen(credit_seen),
     .feat_wr_lo(feat_wr_lo), .feat_wr_hi(feat_wr_hi),
@@ -25,7 +28,9 @@ power_boost_gate dut(
     .flame_sub_lo(flame_sub_lo), .bombs_sub_lo(bombs_sub_lo),
     .flame_sub_hi(flame_sub_hi), .bombs_sub_hi(bombs_sub_hi),
     .count_sub_lo(count_sub_lo), .count_sub_hi(count_sub_hi),
-    .speed_sub_lo(speed_sub_lo));
+    .speed_sub_lo(speed_sub_lo),
+    .lives_sub_lo(lives_sub_lo), .lives_sub_hi(lives_sub_hi),
+    .lives_sub_val(lives_sub_val));
 
 always #5 clk = ~clk;
 
@@ -68,6 +73,22 @@ task probe_count_hi(input [15:0] a, input [7:0] v,
     feat_addr=a; feat_hi=v; feat_wr_hi=1; #1;
     check(count_sub_hi===exp_count, name);
     feat_wr_hi=0;
+end endtask
+task probe_lives_hi(input [15:0] a, input [7:0] v,
+              input exp_sub, input [7:0] exp_val,
+              input [8*48-1:0] name); begin
+    feat_addr=a; feat_hi=v; feat_wr_hi=1; #1;
+    check(lives_sub_hi===exp_sub &&
+          (!exp_sub || lives_sub_val===exp_val), name);
+    feat_wr_hi=0;
+end endtask
+task probe_lives_lo(input [15:0] a, input [7:0] v,
+              input exp_sub, input [7:0] exp_val,
+              input [8*48-1:0] name); begin
+    feat_addr=a; feat_lo=v; feat_wr_lo=1; #1;
+    check(lives_sub_lo===exp_sub &&
+          (!exp_sub || lives_sub_val===exp_val), name);
+    feat_wr_lo=0;
 end endtask
 task do_reset; begin
     reset_n=0; tick; tick; reset_n=1; tick;
@@ -151,6 +172,51 @@ initial begin
     probe_speed_lo(16'h109C, 8'h40, 0, 1, "jpn P1 speed 40->50");
     probe_speed_lo(16'h10DC, 8'h40, 0, 1, "jpn P2 speed 40->50 (coop)");
     probe_hi(16'h0044, 8'd2, 0, 0, "jpn timer/credits addr untouched");
+
+    // ---- Unlimited Lives: World ----
+    world_game=1; dyn_game=0; jpn_game=0; boot_done=1;
+    credit_seen=1; unlimited_lives=1; do_reset;
+    wr_lo(16'h0B2A, 8'd0);
+    check(boost_armed===1, "unlim world normal arms");
+    probe_lives_hi(16'h0BB2, 8'd2, 0, 0, "unlim world P1 init passes");
+    wr_hi(16'h0BB2, 8'd2);
+    probe_lives_hi(16'h0BB2, 8'd1, 1, 8'd2, "unlim world P1 death blocked");
+    wr_hi(16'h0BB2, 8'd1);
+    probe_lives_hi(16'h0BB2, 8'd1, 1, 8'd2, "unlim world P1 death blocked again");
+    wr_hi(16'h0BB2, 8'd1);
+    probe_lives_hi(16'h0BB2, 8'd3, 0, 0, "unlim world extra life passes");
+    wr_hi(16'h0BB2, 8'd3);
+    probe_lives_hi(16'h0BB2, 8'd2, 1, 8'd3, "unlim world P1 death keeps 3");
+    wr_hi(16'h0BC2, 8'd2);
+    probe_lives_hi(16'h0BC2, 8'd1, 1, 8'd2, "unlim world P2 coop death blocked");
+    unlimited_lives=0;
+    probe_lives_hi(16'h0BB2, 8'd2, 0, 0, "unlim Off stock decrement");
+    unlimited_lives=1;
+    wr_lo(16'h0B2A, 8'd6);
+    check(boost_armed===0, "unlim world vs clears");
+    probe_lives_hi(16'h0BB2, 8'd2, 0, 0, "unlim world Vs stock decrement");
+    wr_hi(16'h0BB2, 8'd2);
+    wr_lo(16'h0B2A, 8'd0);
+    wr_hi(16'h0BB2, 8'd2);
+    probe_lives_hi(16'h0BB2, 8'd1, 1, 8'd2, "unlim world normal re-arm blocks");
+
+    // ---- Unlimited Lives: Dynablaster ----
+    world_game=0; dyn_game=1; do_reset;
+    wr_hi(16'h0B1E, 8'd0);
+    wr_hi(16'h0BBA, 8'd2);
+    probe_lives_hi(16'h0BBA, 8'd1, 1, 8'd2, "unlim dyn P1 death blocked");
+    wr_hi(16'h0BCA, 8'd2);
+    probe_lives_hi(16'h0BCA, 8'd1, 1, 8'd2, "unlim dyn P2 coop death blocked");
+
+    // ---- Unlimited Lives: Japan ----
+    dyn_game=0; jpn_game=1; do_reset;
+    credit_arm=1; tick; credit_arm=0;
+    wr_lo(16'h0BAA, 8'd2);
+    probe_lives_lo(16'h0BAA, 8'd1, 1, 8'd2, "unlim jpn P1 death blocked");
+    wr_lo(16'h0BBA, 8'd2);
+    probe_lives_lo(16'h0BBA, 8'd1, 1, 8'd2, "unlim jpn P2 coop death blocked");
+    wr_lo(16'h0B12, 8'd6);
+    probe_lives_lo(16'h0BAA, 8'd1, 0, 0, "unlim jpn Vs stock decrement");
 
     if (errors==0) $display("PASS all power_boost_gate checks");
     else $display("FAIL %0d checks", errors);

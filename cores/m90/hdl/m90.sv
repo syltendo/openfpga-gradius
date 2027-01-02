@@ -29,6 +29,7 @@ module power_boost_gate (
     input clk_sys,
     input reset_n,
     input power_boost,
+    input unlimited_lives,
     input world_game,
     input dyn_game,
     input jpn_game,
@@ -47,7 +48,10 @@ module power_boost_gate (
     output bombs_sub_hi,
     output count_sub_lo,
     output count_sub_hi,
-    output speed_sub_lo
+    output speed_sub_lo,
+    output lives_sub_lo,
+    output lives_sub_hi,
+    output [7:0] lives_sub_val
 );
 wire world_any_wr = (world_game & feat_wr_lo & (feat_addr == 16'h0B2A)) |
                     (dyn_game   & feat_wr_hi & (feat_addr == 16'h0B1E)) |
@@ -75,6 +79,40 @@ wire flame_wr_j = feat_wr_hi & (feat_hi == 8'd2) &
 wire bombs_wr_j = feat_wr_hi & (feat_hi == 8'd1) &
                   ((feat_addr == 16'h0BAE) | (feat_addr == 16'h0BBE) |
                    (feat_addr == 16'h0BCE) | (feat_addr == 16'h0BDE));
+// Unlimited Lives (Lives list top option, dipsw[22]
+// active-low in jtm90_game.v): in the Normal game only
+// (same session gate: armed on credit/Normal announce,
+// cleared on Vs world=6, so Vs matches still end), a
+// lives decrement write (new = shadow-1) is substituted
+// back to the shadow value, so the displayed count never
+// drops and game over by lives never happens, for every
+// human slot in coop. Init writes and extra-life
+// increments pass through and update the shadow. Lives
+// fields: World A0BB3+0x10n (hi lane of 0BB2+0x10n),
+// Dynablaster A0BBB+0x10n (hi lane of 0BBA+0x10n),
+// Japan A0BAA+0x10n (lo lane).
+wire lives_wr_w = feat_wr_hi &
+                  ((feat_addr == 16'h0BB2) | (feat_addr == 16'h0BC2) |
+                   (feat_addr == 16'h0BD2) | (feat_addr == 16'h0BE2));
+wire lives_wr_d = feat_wr_hi &
+                  ((feat_addr == 16'h0BBA) | (feat_addr == 16'h0BCA) |
+                   (feat_addr == 16'h0BDA) | (feat_addr == 16'h0BEA));
+wire lives_wr_j = feat_wr_lo &
+                  ((feat_addr == 16'h0BAA) | (feat_addr == 16'h0BBA) |
+                   (feat_addr == 16'h0BCA) | (feat_addr == 16'h0BDA));
+wire lives_wr = (world_game & lives_wr_w) |
+                (dyn_game   & lives_wr_d) |
+                (jpn_game   & lives_wr_j);
+wire [1:0] lives_idx = feat_addr[5:4];
+wire [7:0] lives_val = (jpn_game & feat_wr_lo) ? feat_lo : feat_hi;
+reg [7:0] lives_shadow [0:3];
+wire [7:0] lives_old = lives_shadow[lives_idx];
+wire lives_dec = lives_wr & (lives_old != 8'd0) &
+                 (lives_val == lives_old - 8'd1);
+wire lives_on = unlimited_lives & boost_armed & lives_dec;
+assign lives_sub_lo = lives_on & jpn_game;
+assign lives_sub_hi = lives_on & ~jpn_game;
+assign lives_sub_val = lives_old;
 wire boost_on = power_boost & boost_armed;
 // The +1 skate is built into Power Boost itself: no
 // separate Speed Up setting exists.
@@ -110,10 +148,16 @@ assign bombs_sub_lo = boost_on & ((world_game & bombs_wr_w) |
 assign flame_sub_hi = boost_on & jpn_game & flame_wr_j;
 assign bombs_sub_hi = boost_on & jpn_game & bombs_wr_j;
 
+integer li;
 always @(posedge clk_sys) begin
-    if (!reset_n)
+    if (!reset_n) begin
         boost_armed <= 1'b0;
-    else begin
+        for (li=0; li<4; li=li+1)
+            lives_shadow[li] <= 8'd0;
+    end else begin
+        if (lives_wr)
+            lives_shadow[lives_idx] <= lives_on ? lives_old
+                                                : lives_val;
         if (credit_arm | normal_wr)
             boost_armed <= 1'b1;
         if (vs_wr)
@@ -159,6 +203,7 @@ module m90 (
     input [2:0] start_world,
     input japan_layout,
     input power_boost,
+    input unlimited_lives,
 
     input pause_rq,
     output cpu_paused,
@@ -455,19 +500,11 @@ wire world_sub_lo = world_armed & world_sel &
                     ((world_game & world_wr_w) | (jpn_game & world_wr_j));
 wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 
-// --- Pocket addition (fork-only): Speed Up ---
-// Persistent Off/+1/+2 (dipsw[23:22], active-low, see
-// jtm90_game.v), after Power Boost in every preset. Part of
-// Power Boost, not independent: only active when Power
-// Boost is On; Power Boost Off means stock speed whatever
-// the Speed Up value. Normal
-// game only, same session gate as Power Boost: every human
-// player starts and respawns each stage with one or two
-// skate power-ups already applied (count lives+1 stock 0,
-// cached object speed +0x1C stock 0x40, +0x10 per skate;
-// both fields substituted, see power_boost_gate). Vs is
-// unchanged. Skate pickups still add on top up to the game
-// cap (2 in the first game, 3 in World).
+// --- Pocket addition (fork-only): Unlimited Lives ---
+// Top option of the Lives list (dipsw[22], active-low;
+// numeric options keep bit 22 set = stock). Normal game
+// only, coop included; Vs is stock so matches still end.
+// See power_boost_gate for the decrement substitution.
 //
 // --- Pocket addition (fork-only): Power Boost ---
 // Persistent Off/On (dipsw[21], active-low, see jtm90_game.v).
@@ -521,10 +558,13 @@ wire world_sub_hi = world_armed & world_sel & dyn_game & world_wr_d;
 wire boost_armed;
 wire flame_sub_lo, bombs_sub_lo, flame_sub_hi, bombs_sub_hi;
 wire count_sub_lo, count_sub_hi, speed_sub_lo;
+wire lives_sub_lo, lives_sub_hi;
+wire [7:0] lives_sub_val;
 power_boost_gate u_power_boost_gate (
     .clk_sys     ( clk_sys     ),
     .reset_n     ( reset_n     ),
     .power_boost ( power_boost ),
+    .unlimited_lives ( unlimited_lives ),
     .world_game  ( world_game  ),
     .dyn_game    ( dyn_game    ),
     .jpn_game    ( jpn_game    ),
@@ -544,13 +584,18 @@ power_boost_gate u_power_boost_gate (
     .bombs_sub_hi( bombs_sub_hi),
     .count_sub_lo( count_sub_lo),
     .count_sub_hi( count_sub_hi),
-    .speed_sub_lo( speed_sub_lo)
+    .speed_sub_lo( speed_sub_lo),
+    .lives_sub_lo( lives_sub_lo),
+    .lives_sub_hi( lives_sub_hi),
+    .lives_sub_val( lives_sub_val)
 );
 wire [15:0] ram_din = {
     world_sub_hi ? {5'd0, start_world} :
+    lives_sub_hi ? lives_sub_val :
     flame_sub_hi ? 8'd3 :
     bombs_sub_hi ? 8'd2 :
     count_sub_hi ? 8'd1 : cpu_mem_out[15:8],
+    lives_sub_lo ? lives_sub_val :
     world_sub_lo ? {5'd0, start_world} :
     flame_sub_lo ? 8'd3 :
     bombs_sub_lo ? 8'd2 :
